@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>embedded</DebugType>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray icon. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- DPI is set in app.manifest, which WPF needs. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyName>DL2Trainer</AssemblyName>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <!-- The standalone build (see the README): .NET and its native DLLs go into the exe. -->
+  <PropertyGroup Condition="'$(SelfContained)' == 'true'">
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Their names clash with WPF. -->
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DL2Trainer.Core\DL2Trainer.Core.csproj" />
+    <Resource Include="app.ico" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,109 @@
+using System.Diagnostics;
+using DL2Trainer.Core;
+
+namespace DL2Trainer.Tests;
+
+/// <summary>Reads a running game and compares it with what the app expects. Never writes to it.</summary>
+internal static class LiveCheck
+{
+    public static int Run()
+    {
+        var found = Process.GetProcessesByName(Layout.ProcessName).FirstOrDefault();
+        if (found is null) { Console.WriteLine("The game is not running."); return 1; }
+        using var p = GameProcess.Open(found.Id);
+        var (dll, engine) = (p.Module(Layout.GameDll), p.Module(Layout.EngineDll));
+        uint Stamp(ulong m) => p.U32(m + p.U32(m + 0x3C)!.Value + 8) ?? 0;
+        Console.WriteLine($"version ok: {Stamp(dll) == Layout.GameStamp && Stamp(engine) == Layout.EngineStamp}");
+        var game = new Game(p, dll);
+        Console.WriteLine($"save loaded: {game.Ready}");
+        foreach (var (name, x) in PatchSet.All)
+        {
+            var now = p.Bytes(dll + x.Offset, x.Original.Length)!;
+            if (!now.SequenceEqual(x.Original)) Console.WriteLine($"patch {name}: {(now.SequenceEqual(x.Patched) ? "already on" : "DIFFERENT " + Convert.ToHexString(now))}");
+        }
+        foreach (var h in Cave.Upgrades.Append(Cave.Frame))
+        {
+            var now = p.Bytes(dll + h.Offset, h.Original.Length + h.Context.Length)!;
+            if (!now.SequenceEqual([.. h.Original, .. h.Context])) Console.WriteLine($"hook {h.Offset:X}: {(now[0] == h.Opcode ? "in use" : "DIFFERENT")} {Convert.ToHexString(now)}");
+        }
+        foreach (var (offset, start) in Cave.GiveFunctions)
+        {
+            var now = p.Bytes(dll + offset, start.Length);
+            Console.WriteLine($"item function {offset:X}: {(now is not null && now.SequenceEqual(start) ? "ok" : "DIFFERENT " + Convert.ToHexString(now ?? []))}");
+        }
+        var clock = (ulong)System.Runtime.InteropServices.NativeLibrary.GetExport(System.Runtime.InteropServices.NativeLibrary.Load("kernel32.dll"), "QueryPerformanceCounter");
+        Console.WriteLine($"clock imports: {p.U64(engine + Layout.EngineClockImport) == clock} {p.U64(dll + Layout.ClockImport) == clock}");
+        var missing = 0; var total = 0;
+        var trainer = new Trainer();
+        foreach (var l in Catalog.All.Where(c => c.IsSwitch).SelectMany(c => c.Locks?.Invoke(trainer) ?? []))
+        {
+            total++;
+            if (game.Variable(l.Offset, l.Kind) == 0) { missing++; Console.WriteLine($"variable {l.Offset:X} {l.Kind} NOT FOUND"); }
+        }
+        Console.WriteLine($"variables: {total - missing} of {total}");
+        var items = game.Inventory(out var wallet);
+        Console.WriteLine($"items: {items.Count}, wallet: {wallet != 0}, menu items owned: {Catalog.All.Count(c => c.Item is { } i && items.ContainsKey(i))}");
+        Console.WriteLine($"agents: {Catalog.All.Count(c => c.Agent is { } a && game.AgentXp(a.Id, a.Name) != 0)} of 7");
+        Console.WriteLine($"clock: {p.F32(game.Clock())}, position: {(p.Bytes(game.PlayerMatrix(), 48) is { } m ? Landing.Position(m) : null)}, waypoint: {game.Waypoint()}");
+        var cycle = game.DayCycle();
+        Console.WriteLine($"seconds per day: {string.Join(' ', Layout.DayLengths.Select(o => p.F32(cycle + o)))}");
+        var icon = game.MapIcon(Inhibitors.Icon);
+        Console.WriteLine($"inhibitor icon: {icon != 0}, map settings: {string.Join(' ', Enumerable.Range(0, Inhibitors.Variants).Select(i => $"{p.U8(icon + (ulong)(Inhibitors.Flags + i * Inhibitors.VariantSize)):X2}").Distinct())}");
+        var watch = Stopwatch.StartNew();
+        var blueprints = game.Blueprints();
+        Console.WriteLine($"blueprints: {blueprints.Count}, with next level: {BlueprintLevels.Build(blueprints).Count}, {watch.ElapsedMilliseconds} ms");
+        watch.Restart();
+        for (var i = 0; i < 20; i++) game.Inventory(out _);
+        Console.WriteLine($"inventory read: {watch.ElapsedMilliseconds / 20.0} ms");
+        // With nothing switched on, the trainer itself only reads too. Connecting can still tidy up after a
+        // trainer that was closed by force, so writes are blocked here.
+        var guard = new ReadOnlyMemory(p);
+        trainer.Connect(guard, dll, engine);
+        for (var i = 0; i < 10; i++) trainer.Tick();
+        Console.WriteLine($"trainer: {trainer.Status}, numbers shown: {Catalog.All.Count(c => c.Whole && trainer.Read(c) is not null)} of {Catalog.All.Count(c => c.Whole)}");
+        PackReport(p, new Pack(new Game(guard, dll), new Language(Language.ArchiveFor(p.ModulePath(Layout.GameDll)))),
+            new Language(Language.ArchiveFor(p.ModulePath(Layout.GameDll))));
+        Console.WriteLine($"writes attempted: {guard.Refused}");
+        return 0;
+    }
+
+    /// <summary>What can be added. Only reads.</summary>
+    private static void PackReport(GameProcess p, Pack pack, Language language)
+    {
+        Console.WriteLine($"language strings: {language.Count}");
+        try
+        {
+            var watch = Stopwatch.StartNew();
+            Console.WriteLine($"backpack: {(pack.Refresh() ? "ok" : "not available")}");
+            var catalog = pack.Catalog;
+            var matching = catalog.Count(d => p.U32((d.Address & Core.MemoryExtensions.PointerMask) + 0x40) == (uint)d.Index);
+            Console.WriteLine($"catalog: {catalog.Count}, index == position: {matching} of {catalog.Count}, "
+                + $"named: {catalog.Count(d => d.Title != d.Code)}, {watch.ElapsedMilliseconds} ms");
+            watch.Restart();
+            var addable = pack.Addable();
+            Console.WriteLine($"addable: {addable.Count}, {watch.ElapsedMilliseconds} ms");
+            foreach (var kind in addable.GroupBy(pack.ClassOf))
+                Console.WriteLine($"  {kind.Key}: {kind.Count()} ({string.Join(", ", kind.GroupBy(d => d.Type).Select(t => $"{t.Key} {t.Count()}"))})");
+            foreach (var plans in new[] { PickerPlans.Hidden, PickerPlans.Last })
+            {
+                var picker = new PackPicker(addable, _ => { }, plans);
+                foreach (var query in new[] { "a", "medkit", "rifle ammo", "bp", "bp medkit" })
+                {
+                    watch.Restart();
+                    picker.Query = query;
+                    Console.WriteLine($"filter {plans} \"{query}\": {picker.Results.Count} matches, {watch.Elapsed.TotalMilliseconds:0.0} ms, first: {string.Join(", ", picker.Results.Take(3).Select(d => $"{d.Title} [{d.Type}]"))}");
+                }
+            }
+        }
+        catch (TrainerException e) { Console.WriteLine($"pack: {e.Message}"); }
+    }
+
+    private sealed class ReadOnlyMemory(IMemory inner) : IMemory
+    {
+        public int Refused;
+        public bool Read(ulong address, Span<byte> buffer) => inner.Read(address, buffer);
+        public bool Write(ulong address, ReadOnlySpan<byte> data) { Refused++; return false; }
+        public bool WriteProtected(ulong address, ReadOnlySpan<byte> data) { Refused++; return false; }
+        public ulong Allocate(ulong near, int size) { Refused++; return 0; }
+    }
+}

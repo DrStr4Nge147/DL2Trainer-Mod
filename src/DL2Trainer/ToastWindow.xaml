@@ -1,0 +1,9 @@
+<Window x:Class="DL2Trainer.ToastWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Dying Light 2 Trainer message" SizeToContent="WidthAndHeight" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False" Focusable="False" IsHitTestVisible="False">
+  <Border CornerRadius="8" BorderThickness="1" BorderBrush="#33373F" Background="{StaticResource Back}" Padding="16,11,18,12" UseLayoutRounding="True">
+    <StackPanel Orientation="Horizontal">
+      <Ellipse x:Name="Dot" Width="8" Height="8" Margin="0,1,11,0" VerticalAlignment="Center" />
+      <TextBlock x:Name="Line" FontFamily="{StaticResource Ui}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text}" TextOptions.TextFormattingMode="Display" />
+    </StackPanel>
+  </Border>
+</Window>

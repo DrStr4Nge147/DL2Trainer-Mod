@@ -1,0 +1,6 @@
+<Window x:Class="DL2Trainer.OverlayWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:DL2Trainer"
+        Title="Dying Light 2 Trainer overlay" Width="740" Height="640" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False">
+  <Border x:Name="Card" CornerRadius="10" BorderThickness="1" BorderBrush="#33373F" Background="{StaticResource Side}">
+    <local:MenuView x:Name="View" />
+  </Border>
+</Window>

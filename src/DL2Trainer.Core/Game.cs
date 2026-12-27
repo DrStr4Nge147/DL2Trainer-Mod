@@ -1,0 +1,204 @@
+namespace DL2Trainer.Core;
+
+/// <summary>Addresses for Dying Light 2 version 1.31.0. All are relative to the game DLL unless noted.</summary>
+public static class Layout
+{
+    public const string GameDll = "gamedll_ph_x64_rwdi.dll", EngineDll = "engine_x64_rwdi.dll", ProcessName = "DyingLightGame_x64_rwdi";
+    public const string Version = "1.31.0";
+    /// <summary>Build stamps in the file headers. A different game version has different ones.</summary>
+    public const uint GameStamp = 0x6B11DDB1, EngineStamp = 0x6B120EBB;
+
+    public const ulong Variables = 0x3741738, Player = 0x36C2F70, Core = 0x37ABE30, Agents = 0x36BF438, DayCycle = 0x37289C0, MapIcons = 0x363F3B0;
+    public const ulong FloatType = 0x279E1E8, BoolType = 0x27FD378;
+    public const ulong ContainerType = 0x2812DE8, MoneyType = 0x2812CA0, ItemType = 0x29D76B0, BlueprintType = 0x274DFC8;
+    public const ulong DayCycleType = 0x28E1F90, AgentsType = 0x27FD4B8, WaypointType = 0x27849B8;
+    public const ulong EntityImport = 0x248AD80, RayImport = 0x2486B78, MovePlayer = 0xFF1510, GiveItem = 0xF92950;
+    // Functions that build an item description and add it, and the lookup by name that most item classes share.
+    public const ulong DescriptorInit = 0x18F1A50, DescriptorFill = 0x197A850, DescriptorValid = 0x1998C80, SetCount = 0x19FF7B0,
+        DescriptorFree = 0x1902690, IsLoadedAmmo = 0xA01780, NamedLookup = 0x9F5AE0;
+    public const ulong ClockImport = 0x24820D0, EngineClockImport = 0x1A13108; // the second is relative to the engine DLL
+    // Offsets inside the player, the core object and the definition registry.
+    public const ulong Backpack = 0x470, Registry = 0xF88, DefinitionTree = 0x38;
+    /// <summary>Key of the tree node that holds the item catalog.</summary>
+    public const int CatalogKey = -2;
+    /// <summary>Offset in the day cycle of the time, where 0 to 1 is one day.</summary>
+    public const ulong DayTime = 0x64;
+    /// <summary>Offsets in the day cycle of the seconds one day takes. Which one counts depends on the session and the time of day.</summary>
+    public static readonly ulong[] DayLengths = [0x80, 0x84, 0x88];
+}
+
+public enum VarKind { Float, Bool }
+
+/// <summary>Reads the running game: player variables, inventory, position, waypoint, clock and agents.</summary>
+public sealed class Game(IMemory memory, ulong dll)
+{
+    public IMemory Memory { get; } = memory;
+    public ulong Dll { get; } = dll;
+
+    /// <summary>Follows a pointer in the game DLL and checks the type of what it finds.</summary>
+    private bool Is(ulong thing, ulong type) => thing != 0 && Memory.U64(thing) == Dll + type;
+
+    /// <summary>Address of a player variable's live value, or 0 if it is not there.</summary>
+    public ulong Variable(uint offset, VarKind kind)
+    {
+        var vars = Memory.U64(Dll + Layout.Variables);
+        return vars != 0 && Is(vars + offset, kind == VarKind.Float ? Layout.FloatType : Layout.BoolType) ? vars + offset + 8 : 0;
+    }
+
+    /// <summary>True once a save is loaded.</summary>
+    public bool Ready => Variable(0x3348, VarKind.Bool) != 0 && Memory.U64(Dll + Layout.Player) != 0;
+
+    /// <summary>Address of the day cycle, or 0.</summary>
+    public ulong DayCycle()
+    {
+        var cycle = Memory.U64(Dll + Layout.DayCycle);
+        return Is(cycle, Layout.DayCycleType) ? cycle : 0;
+    }
+
+    /// <summary>Address of the clock, where 0 to 1 is one day, or 0.</summary>
+    public ulong Clock() => DayCycle() is var cycle and not 0 ? cycle + Layout.DayTime : 0;
+
+    /// <summary>Address of the player's 3x4 world matrix, or 0.</summary>
+    public ulong PlayerMatrix()
+    {
+        var player = Memory.U64(Dll + Layout.Player);
+        var entity = player != 0 ? Memory.U64(player + 8) : 0;
+        var node = entity != 0 ? Memory.U64(entity + 0x148) : 0;
+        var scene = node != 0 ? Memory.U64(node + 0x20) : 0;
+        var list = scene != 0 ? Memory.U64(scene + 0x58) : 0;
+        return list != 0 && Memory.U32(node + 0x28) is { } index ? list + (index & 0xFFF) * 0x30 : 0;
+    }
+
+    /// <summary>
+    /// Map waypoint, or null if none is set. Its height is the player's own height from when it was placed.
+    /// This is the level's own list, which the map draws. The copy in the player object is only for
+    /// network play and the game does not always fill it in.
+    /// </summary>
+    public (float X, float Y, float Z)? Waypoint()
+    {
+        var core = Memory.U64(Dll + Layout.Core);
+        var session = core != 0 ? Memory.U64(core + 0x140) : 0;
+        var level = session != 0 ? Memory.U64(session + 0x1440) : 0;
+        var waypoints = level != 0 ? Memory.U64(level + 0x23D0) : 0;
+        if (waypoints == 0) return null;
+        var (list, count) = Memory.List(waypoints, 64);
+        for (var i = 0; i < count; i++)
+        {
+            var place = Memory.U64(list + (ulong)i * 8);
+            if (!Is(place, Layout.WaypointType)) continue;
+            if (Memory.F32(place + 0x98) is not { } x || Memory.F32(place + 0x9C) is not { } y || Memory.F32(place + 0xA0) is not { } z) continue;
+            if (Math.Abs(x) <= 100000 && Math.Abs(y) <= 100000 && Math.Abs(z) <= 100000) return (x, y, z);
+        }
+        return null;
+    }
+
+    /// <summary>Address of the player's backpack, or 0 if it is not there.</summary>
+    public ulong Container()
+    {
+        var player = Memory.U64(Dll + Layout.Player);
+        var box = player != 0 ? Memory.U64(player + Layout.Backpack) : 0;
+        return Is(box, Layout.ContainerType) ? box : 0;
+    }
+
+    /// <summary>
+    /// The list of every item and blueprint definition, where a definition's position is its catalog
+    /// index, or (0, 0). It is one node of a binary tree in the registry. The registry's own flat list
+    /// holds the same definitions in another order and must not be used for this.
+    /// </summary>
+    public (ulong Items, int Count) ItemCatalog(int limit)
+    {
+        var core = Memory.U64(Dll + Layout.Core);
+        var registry = core != 0 ? Memory.U64(core + Layout.Registry) : 0;
+        if (registry == 0) return (0, 0);
+        var nodes = new Stack<ulong>();
+        nodes.Push(Memory.U64(registry + Layout.DefinitionTree) & MemoryExtensions.PointerMask);
+        for (var visits = 0; nodes.Count > 0 && visits < 10000; visits++)
+        {
+            var node = nodes.Pop();
+            if (node == 0) continue;
+            if (Memory.U32(node - 0x18) is { } key && (int)key == Layout.CatalogKey) return Memory.List(node - 0x10, limit);
+            nodes.Push(Memory.U64(node) & MemoryExtensions.PointerMask);
+            nodes.Push(Memory.U64(node + 0x10) & MemoryExtensions.PointerMask);
+        }
+        return (0, 0);
+    }
+
+    /// <summary>Addresses of the money total and of every item count the player owns, by the game's item name.</summary>
+    public Dictionary<string, ulong> Inventory(out ulong wallet)
+    {
+        var found = new Dictionary<string, ulong>();
+        wallet = 0;
+        var box = Container();
+        if (box == 0) return found;
+        var money = Memory.U64(box + 0x38);
+        if (Is(money, Layout.MoneyType))
+        {
+            wallet = money;
+            found["money"] = money + 0x38;
+        }
+        foreach (var slot in new ulong[] { 0x60, 0x78 })
+        {
+            var list = Memory.U64(box + slot);
+            if (list == 0) continue;
+            var (items, count) = Memory.List(list + 0x38, 2000);
+            if (count == 0 || Memory.Bytes(items, count * 8) is not { } raw) continue;
+            for (var i = 0; i < count; i++)
+            {
+                var item = BitConverter.ToUInt64(raw, i * 8) & MemoryExtensions.PointerMask;
+                if (!Is(item, Layout.ItemType)) continue;
+                var description = Memory.U64(item + 0x48);
+                if (description == 0) continue;
+                var name = Memory.Text(Memory.U64(description + 8) & MemoryExtensions.PointerMask, 64);
+                if (!string.IsNullOrEmpty(name)) found.TryAdd(name, item + 0x10);
+            }
+        }
+        return found;
+    }
+
+    /// <summary>Address of an agent's XP, or 0.</summary>
+    public ulong AgentXp(int id, string name)
+    {
+        var manager = Memory.U64(Dll + Layout.Agents);
+        if (!Is(manager, Layout.AgentsType)) return 0;
+        var array = Memory.U64(manager + 0xA0) & MemoryExtensions.PointerMask;
+        if (array == 0) return 0;
+        var record = array + (ulong)id * 0x1298;
+        return Memory.Text(Memory.U64(record + 0x1138) & MemoryExtensions.PointerMask, 64) == name ? record + 0x10F8 : 0;
+    }
+
+    /// <summary>Address of the description of a kind of map icon, or 0.</summary>
+    public ulong MapIcon(string name)
+    {
+        var (icons, count) = Memory.List(Dll + Layout.MapIcons + 0x3288, 1000);
+        // The names are in a hash table with 256 chains.
+        if (count == 0 || Memory.Bytes(Dll + Layout.MapIcons + 0x32B8, 256 * 8) is not { } chains) return 0;
+        for (var i = 0; i < 256; i++)
+        {
+            var link = BitConverter.ToUInt64(chains, i * 8);
+            for (var n = 0; link != 0 && n < 50; n++, link = Memory.U64(link))
+            {
+                if (Memory.Text(Memory.U64(link - 0x18) & 0x1FFFFFFFFFFFFFFF, 64) != name) continue;
+                var index = (Memory.U32(link - 0x10) ?? 0xFFFF) & 0xFFFF;
+                return index < count ? icons + index * 0x1918 : 0;
+            }
+        }
+        return 0;
+    }
+
+    /// <summary>Address of every blueprint level, by the game's name for it.</summary>
+    public Dictionary<string, ulong> Blueprints()
+    {
+        var found = new Dictionary<string, ulong>();
+        var core = Memory.U64(Dll + Layout.Core);
+        var registry = core != 0 ? Memory.U64(core + 0xF88) : 0;
+        if (registry == 0) return found;
+        var (items, count) = Memory.List(registry + 0x28, 60000);
+        if (count == 0 || Memory.Bytes(items, count * 8) is not { } raw) return found;
+        for (var i = 0; i < count; i++)
+        {
+            var item = BitConverter.ToUInt64(raw, i * 8) & MemoryExtensions.PointerMask;
+            if (Is(item, Layout.BlueprintType) && Memory.Text(Memory.U64(item + 8) & 0x1FFFFFFFFFFFFFFF, 120) is { Length: > 0 } name) found[name] = item;
+        }
+        return found;
+    }
+}

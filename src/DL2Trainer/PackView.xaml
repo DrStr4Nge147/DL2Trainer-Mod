@@ -1,0 +1,41 @@
+<UserControl x:Class="DL2Trainer.PackView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="28,16,28,10" MinHeight="34">
+      <Button DockPanel.Dock="Right" Style="{StaticResource Press}" Height="32" Width="34" Padding="0" Margin="10,0,0,0" FontFamily="{StaticResource Icons}" FontSize="14" Content="&#xE72C;" Click="RefreshClick" ToolTip="Refresh (F5)" AutomationProperties.Name="Refresh" />
+      <TextBlock Text="Add item" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+    </DockPanel>
+
+    <Grid>
+      <StackPanel x:Name="Empty" Margin="56,28" VerticalAlignment="Top">
+        <TextBlock Text="{Binding EmptyTitle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding EmptyText}" FontSize="13" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,6,0,0" />
+      </StackPanel>
+
+      <DockPanel x:Name="Entries" Margin="18,0,8,4" DataContext="{Binding Picker}">
+        <DockPanel DockPanel.Dock="Top" Margin="10,0,10,6">
+          <DockPanel DockPanel.Dock="Right" Margin="10,0,0,0" DataContext="{Binding Quantity}">
+            <TextBlock Text="Quantity" FontSize="13" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBox x:Name="AmountBox" Style="{StaticResource Input}" Width="64" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Quantity" />
+          </DockPanel>
+          <TextBox x:Name="Search" Style="{StaticResource Input}" Tag="Search name, type or ID" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search catalog" />
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding CountText}" FontSize="11" Foreground="{StaticResource Dim}" Margin="10,0,10,3" />
+        <ListBox x:Name="Choices" Style="{StaticResource Lines}" ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Catalog">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid Height="34" Background="Transparent" MouseLeftButtonUp="ChoiceUp" AutomationProperties.Name="{Binding Spoken}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="3*" /><ColumnDefinition Width="2*" /></Grid.ColumnDefinitions>
+                <!-- The variant is measured first, so a long name is trimmed before it is. -->
+                <DockPanel HorizontalAlignment="Left" Margin="0,0,10,0">
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Variant}" FontSize="12" Foreground="{StaticResource Dim}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0,0,0" ToolTip="{Binding Code}" />
+                  <TextBlock Text="{Binding Title}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Tip}" />
+                </DockPanel>
+                <TextBlock Grid.Column="1" Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Dim}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Code}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>
