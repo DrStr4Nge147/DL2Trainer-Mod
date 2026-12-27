@@ -57,7 +57,7 @@ public sealed class Menu : Observable
     private PageView page, home;
     private RowView row;
     private string? message;
-    private bool messageIsError, ready, searching, onInventory;
+    private bool messageIsError, ready, searching, onInventory, onOwned;
     private string status = "", edit = "", query = "";
     private long messageUntil;
 
@@ -66,19 +66,24 @@ public sealed class Menu : Observable
     {
         (this.trainer, this.preferences, this.clock) = (trainer, preferences, clock ?? (() => Environment.TickCount64));
         Inventory = new PackMenu(trainer, Say);
-        Pages = [.. Catalog.Pages.Select(p => new PageView(p, [.. Catalog.All.Where(c => c.Page == p).Select(c => new RowView(c))])), InventoryPage];
+        Owned = new OwnedMenu(trainer, Say);
+        Pages = [.. Catalog.Pages.Select(p => new PageView(p, [.. Catalog.All.Where(c => c.Page == p).Select(c => new RowView(c))])), OwnedPage, InventoryPage];
         page = home = Pages[0];
         row = page.Rows[0];
         page.IsSelected = row.IsSelected = true;
         Refresh();
     }
 
-    /// <summary>The pages of cheats, then the inventory.</summary>
+    /// <summary>The pages of cheats, then the player's items and the inventory.</summary>
     public IReadOnlyList<PageView> Pages { get; }
     /// <summary>A page without rows: <see cref="Inventory"/> fills it.</summary>
     public PageView InventoryPage { get; } = new("Add item", []);
     public PackMenu Inventory { get; }
     public bool OnInventory { get => onInventory; private set => Set(ref onInventory, value); }
+    /// <summary>Another page without rows: <see cref="Owned"/> fills it.</summary>
+    public PageView OwnedPage { get; } = new("My items", []);
+    public OwnedMenu Owned { get; }
+    public bool OnOwned { get => onOwned; private set => Set(ref onOwned, value); }
     public PageView Page { get => page; private set => Set(ref page, value); }
     public RowView Row { get => row; private set => Set(ref row, value); }
     public string? Message { get => message; private set => Set(ref message, value); }
@@ -116,7 +121,9 @@ public sealed class Menu : Observable
         if (!Empty) SelectRow(to.Rows[0]);
         Message = null;
         OnInventory = to == InventoryPage;
+        OnOwned = to == OwnedPage;
         if (OnInventory) Inventory.Shown();
+        if (OnOwned) Owned.Shown();
         Refresh();
     }
 
@@ -349,6 +356,7 @@ public sealed class Menu : Observable
         (Status, Ready) = (trainer.Status, trainer.Ready);
         if (Message is not null && clock() > messageUntil) Message = null;
         if (OnInventory) Inventory.Watch();
+        if (OnOwned) Owned.Watch();
         foreach (var p in Pages) p.Active = p.Rows.Count(r => trainer.IsOn(r.Cheat.Id));
         foreach (var r in Page.Rows)
         {

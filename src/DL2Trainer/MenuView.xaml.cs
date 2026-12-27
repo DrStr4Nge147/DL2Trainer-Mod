@@ -6,6 +6,15 @@ using Menu = DL2Trainer.Core.Menu;
 
 namespace DL2Trainer;
 
+/// <summary>A page with text fields of its own, which takes its own keys.</summary>
+internal interface IFormPage
+{
+    void FocusLater();
+    void TypeText(TextCompositionEventArgs e);
+    /// <summary>Returns false for keys the menu or the focused control should have.</summary>
+    bool HandleKey(Key key, bool ctrl, bool repeat);
+}
+
 /// <summary>The menu as shown in the overlay. Works with mouse and keyboard.</summary>
 public partial class MenuView : UserControl
 {
@@ -13,6 +22,11 @@ public partial class MenuView : UserControl
 
     public event Action? CloseRequested;
     private Menu Model => (Menu)DataContext;
+    /// <summary>The visible page with text fields of its own, or null on a page of cheats.</summary>
+    private IFormPage? Form => Model.OnInventory ? Pack : Model.OnOwned ? Owned : null;
+
+    /// <summary>The number pad types a value now instead of switching cheats.</summary>
+    public bool TakesNumbers => Model.OnOwned && Owned.TakesNumbers;
 
     public MenuView()
     {
@@ -20,31 +34,33 @@ public partial class MenuView : UserControl
         DataContextChanged += (_, _) =>
         {
             Model.Inventory.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PackMenu.Help)) ShowHelp(); };
+            Model.Owned.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(OwnedMenu.Help)) ShowHelp(); };
             Model.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(Menu.OnInventory)) ShowInventory();
+                if (e.PropertyName is nameof(Menu.OnInventory) or nameof(Menu.OnOwned)) ShowForm();
                 if (e.PropertyName == nameof(Menu.Page)) Scroller.ScrollToTop();
                 if (e.PropertyName is nameof(Menu.Row) or nameof(Menu.Page) or nameof(Menu.Searching)) { ShowRow(); ShowHelp(); }
             };
             ShowHelp();
         };
-        // Clicking anywhere keeps the keyboard with the menu. The page that adds items has text fields of its own.
-        PreviewMouseDown += (_, _) => { if (!Model.OnInventory) Focus(); };
+        // Clicking anywhere keeps the keyboard with the menu. The item pages have text fields of their own.
+        PreviewMouseDown += (_, _) => { if (Form is null) Focus(); };
         IsVisibleChanged += (_, _) =>
         {
             if (!IsVisible) return;
             Focus();
             if (Model is { OnInventory: true }) Model.Inventory.Shown();
+            if (Model is { OnOwned: true }) Model.Owned.Shown();
         };
-        // That page passes the keyboard on to its search box.
-        GotKeyboardFocus += (_, e) => { if (e.NewFocus == this && Model.OnInventory) Pack.FocusLater(); };
+        // Those pages pass the keyboard on to their search box.
+        GotKeyboardFocus += (_, e) => { if (e.NewFocus == this) Form?.FocusLater(); };
     }
 
-    private void ShowInventory()
+    private void ShowForm()
     {
-        var on = Model.OnInventory;
-        (Cheats.Visibility, Pack.Visibility) = on ? (Visibility.Collapsed, Visibility.Visible) : (Visibility.Visible, Visibility.Collapsed);
-        if (on) Pack.FocusLater(); else Focus();
+        static Visibility If(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+        (Cheats.Visibility, Pack.Visibility, Owned.Visibility) = (If(Form is null), If(Model.OnInventory), If(Model.OnOwned));
+        if (Form is { } form) form.FocusLater(); else Focus();
         ShowHelp();
     }
 
@@ -53,9 +69,9 @@ public partial class MenuView : UserControl
 
     private void ShowHelp()
     {
-        if (Model.OnInventory)
+        if (Form is not null)
         {
-            Help.Text = Model.Inventory.Help + "   Insert: close";
+            Help.Text = (Model.OnInventory ? Model.Inventory.Help : Model.Owned.Help) + "   Insert: close";
             return;
         }
         var r = Model.Row;
@@ -91,7 +107,7 @@ public partial class MenuView : UserControl
     protected override void OnPreviewTextInput(TextCompositionEventArgs e)
     {
         base.OnPreviewTextInput(e);
-        if (Model.OnInventory) { Pack.TypeText(e); return; }
+        if (Form is { } form) { form.TypeText(e); return; }
         if (Model.Capturing || Model.Editing || e.Text.Length == 0 || e.Text.Any(char.IsControl)) return;
         if (!Model.Searching && !char.IsLetter(e.Text[0])) return;
         e.Handled = true;
@@ -104,7 +120,7 @@ public partial class MenuView : UserControl
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var (ctrl, alt) = (Keyboard.Modifiers.HasFlag(ModifierKeys.Control), Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
         if (Model.Capturing) { e.Handled = true; Capture(key, ctrl, alt); return; }
-        if (Model.OnInventory) { InventoryKey(key, ctrl, alt, e); return; }
+        if (Form is { } form) { FormKey(form, key, ctrl, alt, e); return; }
         if (ctrl && !alt && key == Key.F) { e.Handled = true; Model.BeginSearch(); return; }
         if (ctrl || alt) return;
         // The number pad is left to the hotkeys.
@@ -135,12 +151,12 @@ public partial class MenuView : UserControl
         }
     }
 
-    /// <summary>The page that adds items takes its own keys. Pages and closing work as elsewhere.</summary>
-    private void InventoryKey(Key key, bool ctrl, bool alt, KeyEventArgs e)
+    /// <summary>The item pages take their own keys. Pages and closing work as elsewhere.</summary>
+    private void FormKey(IFormPage form, Key key, bool ctrl, bool alt, KeyEventArgs e)
     {
-        if (!alt && key is >= Key.NumPad0 and <= Key.Divide) { e.Handled = true; return; }
+        if (!alt && !TakesNumbers && key is >= Key.NumPad0 and <= Key.Divide) { e.Handled = true; return; }
         if (alt) return;
-        if (Pack.HandleKey(key, ctrl, e.IsRepeat)) { e.Handled = true; return; }
+        if (form.HandleKey(key, ctrl, e.IsRepeat)) { e.Handled = true; return; }
         if (ctrl) return;
         switch (key)
         {

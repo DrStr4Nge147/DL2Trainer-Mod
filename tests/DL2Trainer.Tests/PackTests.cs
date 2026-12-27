@@ -12,7 +12,7 @@ internal sealed unsafe partial class FakeGame
 
     public ulong Definition(string code, int index, string? key = null, ulong type = 0x2757B78)
     {
-        var d = New(0x1B0);
+        var d = New(0x1E0);
         At<ulong>(d) = Dll + type;
         At<ulong>(d + 8) = Text(code) | 1UL << 61;
         if (key is not null) { var holder = New(8); At<ulong>(holder) = Text(key); At<ulong>(d + 0x10) = holder; }

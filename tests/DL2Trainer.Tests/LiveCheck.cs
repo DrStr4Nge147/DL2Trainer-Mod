@@ -63,6 +63,7 @@ internal static class LiveCheck
         Console.WriteLine($"trainer: {trainer.Status}, numbers shown: {Catalog.All.Count(c => c.Whole && trainer.Read(c) is not null)} of {Catalog.All.Count(c => c.Whole)}");
         PackReport(p, new Pack(new Game(guard, dll), new Language(Language.ArchiveFor(p.ModulePath(Layout.GameDll)))),
             new Language(Language.ArchiveFor(p.ModulePath(Layout.GameDll))));
+        OwnedReport(guard, dll, new Language(Language.ArchiveFor(p.ModulePath(Layout.GameDll))));
         Console.WriteLine($"writes attempted: {guard.Refused}");
         return 0;
     }
@@ -96,6 +97,32 @@ internal static class LiveCheck
             }
         }
         catch (TrainerException e) { Console.WriteLine($"pack: {e.Message}"); }
+    }
+
+    /// <summary>What the player has, to compare with the game's menu. Only reads.</summary>
+    private static void OwnedReport(IMemory guard, ulong dll, Language language)
+    {
+        var reader = new Game(guard, dll);
+        var owned = new Owned(reader, new Pack(reader, language));
+        foreach (var place in Enum.GetValues<OwnedPlace>())
+        {
+            try
+            {
+                owned.Read(place);
+                var watch = Stopwatch.StartNew();
+                var items = owned.Read(place);
+                Console.WriteLine($"{place}: {items.Count} items, {watch.ElapsedMilliseconds} ms");
+                foreach (var kind in items.GroupBy(i => i.Kind))
+                {
+                    Console.WriteLine($"  {kind.Key}: {kind.Count()}, quantity can change: {kind.Count(i => i.Editable == OwnedValue.Quantity)}, over the limit: {kind.Count(i => i.Count > i.Limit)}, "
+                        + $"no limit: {kind.Count(i => i.Limit is null)}, no quality: {kind.Count(i => i.Quality is null)}, no level: {kind.Count(i => i.Level is null)}, wear: {kind.Count(i => i.Wears)}, can be deleted: {kind.Count(i => i.CanDelete)}");
+                    foreach (var why in kind.Where(i => !i.CanDelete).GroupBy(i => i.KeepReason)) Console.WriteLine($"    {why.Count()}: {why.Key}");
+                }
+                foreach (var i in items.Where(i => i.Wears || i.Kind == OwnedKind.Weapon))
+                    Console.WriteLine($"  {i.FullName} [{i.Code}] {i.QualityText}, level {i.Level}, durability {i.Durability} of {i.MaxDurability}, {i.Editable}");
+            }
+            catch (TrainerException e) { Console.WriteLine($"{place}: {e.Message}"); }
+        }
     }
 
     private sealed class ReadOnlyMemory(IMemory inner) : IMemory

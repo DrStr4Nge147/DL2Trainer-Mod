@@ -8,7 +8,7 @@ using DL2Trainer.Core;
 namespace DL2Trainer;
 
 /// <summary>The page that adds items. No popups, which break over the game.</summary>
-public partial class PackView : UserControl
+public partial class PackView : UserControl, IFormPage
 {
     private PackMenu? Model => DataContext as PackMenu;
 

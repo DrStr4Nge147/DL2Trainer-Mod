@@ -21,6 +21,7 @@ public sealed class Trainer : IDisposable
     private int tick;
     private const int GivePatience = 100; // ticks of 50 ms without progress
     private Request? giving;
+    private Removal? removal;
 
     private sealed record Request(string Title, int Wanted)
     {
@@ -30,6 +31,8 @@ public sealed class Trainer : IDisposable
     public Game? Game { get; private set; }
     /// <summary>The items that can be added, or null while not connected. Use it from the same thread as the trainer.</summary>
     public Pack? Pack { get; private set; }
+    /// <summary>The items the player has, or null while not connected. Use it from the same thread as the trainer.</summary>
+    public Owned? Owned { get; private set; }
     /// <summary>One line for the user about the connection.</summary>
     public string Status { get; private set; } = "Game not running";
     public bool Connected => Game is not null;
@@ -39,6 +42,8 @@ public sealed class Trainer : IDisposable
     public event Action<string>? Notice;
     /// <summary>The game finished adding an item: the message, and whether it is an error.</summary>
     public event Action<string, bool>? Given;
+    /// <summary>A deletion is over: the message, and whether it is a problem.</summary>
+    public event Action<string, bool>? Removed;
     /// <summary>The most of one item that can be added at a time.</summary>
     public const int MaxGive = 9999;
 
@@ -91,20 +96,30 @@ public sealed class Trainer : IDisposable
         Game = game;
         // The game's text is only read when a name is first needed.
         Pack = new Pack(game, new Language(() => Language.ArchiveFor((memory as GameProcess)?.ModulePath(Layout.GameDll))));
+        Owned = new Owned(game, Pack);
+        removal = new Removal(Owned, cave);
         UpdateReady();
     }
 
     private void UpdateReady()
     {
         Ready = Game?.Ready == true;
-        if (!Ready) CancelGive();
+        if (!Ready)
+        {
+            CancelGive();
+            if (removal?.Pending is not null)
+            {
+                removal.Forget();
+                Removed?.Invoke("Nothing more will be deleted, because the save was closed.", true);
+            }
+        }
         Status = Ready ? "Connected" : "Load your save";
     }
 
     private void Drop(string status)
     {
         process?.Dispose();
-        (process, Game, Pack, Ready, landing, saved, frozenTime, giving) = (null, null, null, false, null, null, null, null);
+        (process, Game, Pack, Owned, Ready, landing, saved, frozenTime, giving, removal) = (null, null, null, null, false, null, null, null, null, null);
         on.Clear();
         items = [];
         Status = status;
@@ -115,6 +130,7 @@ public sealed class Trainer : IDisposable
     {
         if (Game is null) return;
         CancelGive();
+        removal?.Forget();
         EndLanding();
         foreach (var c in Catalog.All.Where(c => on.Contains(c.Id)).ToList()) Switch(c, false);
         cave.Release();
@@ -156,12 +172,46 @@ public sealed class Trainer : IDisposable
         ArgumentNullException.ThrowIfNull(definition);
         RequireReady();
         if (giving is not null) throw new TrainerException("The last item is still being added.");
+        if (Removing is not null) throw new TrainerException("An item is still waiting to be deleted. Cancel that first.");
         if (quantity < 1 || quantity > MaxGive) throw new TrainerException($"Quantity must be a whole number from 1 to {MaxGive.ToString("N0", CultureInfo.InvariantCulture)}.");
         Pack!.RequireAddable(definition);
         var blueprint = Pack.IsBlueprint(definition);
         if (blueprint) quantity = 1;
         cave.Give(definition.Address & MemoryExtensions.PointerMask, blueprint, quantity);
         giving = new Request(definition.FullName, quantity);
+    }
+
+    /// <summary>Changes the one value of an owned item that can be changed. It refuses if the item is no longer as it was read.</summary>
+    public void SetOwned(OwnedItem item, int value)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        RequireReady();
+        if (item.Editable == OwnedValue.Quantity) Owned!.SetQuantity(item, value);
+        else if (item.Editable == OwnedValue.Durability) Owned!.SetDurability(item, value);
+        else throw new TrainerException(item.Reason);
+    }
+
+    /// <summary>The item that waits for the player to open the inventory and be deleted, or null.</summary>
+    public OwnedItem? Removing => removal?.Pending;
+
+    /// <summary>Asks the game to delete a whole stack for good. <see cref="Removed"/> reports the result.</summary>
+    public void RemoveOwned(OwnedItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        RequireReady();
+        if (giving is not null) throw new TrainerException("The last item is still being added.");
+        removal!.Start(item);
+    }
+
+    /// <summary>Withdraws the waiting deletion.</summary>
+    public void CancelRemove()
+    {
+        if (removal?.Cancel() == false) throw new TrainerException("The game has already started to delete it.");
+    }
+
+    private void WatchRemoval()
+    {
+        if (removal?.Tick() is var (text, error)) Removed?.Invoke(text, error);
     }
 
     private void CancelGive()
@@ -359,6 +409,7 @@ public sealed class Trainer : IDisposable
             }
         }
         WatchGive();
+        WatchRemoval();
         if (++tick % SlowTicks != 0) return;
         UpdateReady();
         if (!Ready) { items = []; return; }

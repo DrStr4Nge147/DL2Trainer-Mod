@@ -49,6 +49,7 @@ public partial class App : Application
         quick = new QuickWindow(give);
         // The overlay shows this itself.
         trainer.Given += (text, error) => { if (!overlay.IsVisible) Toast(text, error); };
+        trainer.Removed += (text, error) => { if (!overlay.IsVisible) Toast(text, error); };
         trainer.Notice += text => { menu.Say(text, true); Toast(text, true); };
         tray = new TrayIcon(GetResourceStream(new Uri("app.ico", UriKind.Relative)).Stream, preferences.Sounds, preferences.Remember);
         tray.Sounds += preferences.SetSounds;
@@ -158,6 +159,7 @@ public partial class App : Application
             // While the overlay is open, plain keys other than the number pad belong to it.
             if (!pressed.Contains(key.Key) || key.Ctrl != ctrl || key.Alt != alt) continue;
             if (inOverlay && !ctrl && !alt && key.Key is < 0x60 or > 0x87) continue;
+            if (inOverlay && !ctrl && !alt && overlay.TakesNumbers && key.Key <= 0x6F) continue;
             var cheat = Catalog.Get(id);
             var (text, error) = menu.Press(cheat);
             if (cheat.IsSwitch && !error && preferences.Sounds) Chime.Play(trainer.IsOn(id));

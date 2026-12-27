@@ -18,7 +18,9 @@ public sealed class Cave
         FreeSite = 0x38, Levels = 0x40, FnClock = 0x48, Speed = 0x50, LastReal = 0x60, LastShown = 0x68, Magic = 0x78,
         Matrix = 0x80, MoveFlag = 0x148, Ray = 0x160, EntryClock = 0x194,
         GiveState = 0x198, GiveLeft = 0x19C, GiveAdded = 0x1A0, GiveFailed = 0x1A4, GiveBlueprint = 0x1A8, GiveDefinition = 0x1B0,
-        FnDescInit = 0x1B8, FnDescFill = 0x1C0, FnDescValid = 0x1C8, FnSetCount = 0x1D0, FnDescFree = 0x1D8, FnLoadedAmmo = 0x1E0;
+        FnDescInit = 0x1B8, FnDescFill = 0x1C0, FnDescValid = 0x1C8, FnSetCount = 0x1D0, FnDescFree = 0x1D8, FnLoadedAmmo = 0x1E0,
+        FnMenu = 0x1E8, OwnerPtr = 0x1F0, RemovePlayer = 0x1F8, RemoveUntil = 0x228, RemoveType = 0x230, RemoveWhere = 0x238,
+        RemoveRequest = 0x244, RemoveCancel = 0x248, RemoveDone = 0x24C, RemoveOutcome = 0x250, RemoveAmount = 0x254;
 
     public static readonly Hook Frame = new(0x130FD6A, PatchSet.Hex("8B 43 10 0F 28 74 24 40"),
         PatchSet.Hex("48 8B BC 24 80 00 00 00 48 8B 6C 24 70 F3 44 0F 11 43 2C"), 0xE9, 0x188);
@@ -27,6 +29,23 @@ public sealed class Cave
         new(0xF9D24D, PatchSet.Hex("48 8B 9D B8 01 00 00"), PatchSet.Hex("C7 43 08 06 00 00 00"), 0xE9, 0x18C),
         new(0x1A2A446, PatchSet.Hex("E8 05 85 56 FF"), PatchSet.Hex("48 8B 8E 40 01"), 0xE8, 0x190),
         new(0x1A2A60D, PatchSet.Hex("E8 3E 83 56 FF"), PatchSet.Hex("48 8B 8E 10 02"), 0xE8, 0x190),
+    ];
+
+    /// <summary>
+    /// A jump of the game's own that leads to the inventory menu's message handler. The game removes items inside
+    /// that handler, so a removal belongs there and not in <see cref="Frame"/>, which runs elsewhere.
+    /// </summary>
+    public static readonly Hook MenuMessage = new(0x5145A0, PatchSet.Hex("E9 CB 7E 30 01"), PatchSet.Hex("CC CC CC CC CC CC CC CC CC CC CC"), 0xE9, 0x258);
+
+    /// <summary>The functions a removal goes through, each with the bytes it starts with.</summary>
+    public static readonly (ulong Offset, byte[] Start)[] RemoveFunctions =
+    [
+        (Layout.MenuHandler, PatchSet.Hex("40 55 53 56 48 8B EC 48 83 EC 50 48 63 42 30 48")),
+        (Layout.RemoveOwned, PatchSet.Hex("48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57")),
+        (Layout.RemoveFromGroup, PatchSet.Hex("48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48")),
+        (Layout.RemoveFromMain, PatchSet.Hex("48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48")),
+        (Layout.RemoveFromList, PatchSet.Hex("48 89 54 24 10 56 57 41 56 48 83 EC 20 45 8B F1")),
+        (Layout.RemovalHeard, PatchSet.Hex("4D 85 C0 0F 84 58 07 00 00 48 8B C4 41 54 41 55")),
     ];
 
     /// <summary>The functions adding an item calls, each with the bytes it starts with.</summary>
@@ -64,6 +83,7 @@ public sealed class Cave
             if (now[0] == hook.Opcode && !now.Take(hook.Original.Length).SequenceEqual(hook.Original) && now.Skip(hook.Original.Length).SequenceEqual(hook.Context))
                 Memory.WriteProtected(game.Dll + hook.Offset, hook.Original);
         }
+        RestoreMenu();
         // A changed game speed also stays, at normal speed. Continue with the block that provides it.
         var clock = Memory.U64(engine + Layout.EngineClockImport);
         var old = clock - BitConverter.ToUInt32(Code, EntryClock);
@@ -74,7 +94,23 @@ public sealed class Cave
             Memory.Put(at + Speed, 1.0);
             // A request that was never carried out must not run later.
             Memory.Put(at + GiveState, 0u);
+            Memory.Put(at + RemoveRequest, 0u);
         }
+    }
+
+    /// <summary>
+    /// Puts the game's own jump to the menu handler back if a trainer left its jump behind. The original is a
+    /// jump as well, so one that leads anywhere but to a block of ours belongs to someone else and stays.
+    /// </summary>
+    private void RestoreMenu()
+    {
+        var site = game.Dll + MenuMessage.Offset;
+        if (Memory.Bytes(site, 16) is not { } now || now[0] != 0xE9 || now.Take(5).SequenceEqual(MenuMessage.Original)
+            || !now.Skip(5).SequenceEqual(MenuMessage.Context)) return;
+        var target = site + 5 + (ulong)(long)BitConverter.ToInt32(now, 1);
+        // Windows places every block at a multiple of 64 KB. The last sign of the mark is the version.
+        if (Memory.Bytes((target & ~0xFFFFUL) + Magic, 7) is { } mark && mark.AsSpan().SequenceEqual(Code.AsSpan(Magic, 7)))
+            Memory.WriteProtected(site, MenuMessage.Original);
     }
 
     private static byte[] Load()
@@ -106,6 +142,9 @@ public sealed class Cave
         Set(FnSetCount, game.Dll + Layout.SetCount);
         Set(FnDescFree, game.Dll + Layout.DescriptorFree);
         Set(FnLoadedAmmo, game.Dll + Layout.IsLoadedAmmo);
+        Set(FnMenu, game.Dll + Layout.MenuHandler);
+        Set(OwnerPtr, game.Dll + Layout.Owner);
+        Set(RemoveType, game.Dll + Layout.ItemType);
         if (!ok) throw new TrainerException("Windows did not allow memory to be reserved in the game.");
         at = block;
     }
@@ -207,6 +246,60 @@ public sealed class Cave
     {
         if (at != 0) Memory.Put(at + GiveState, 0u);
     }
+
+    // ---- Removing items ----
+
+    /// <summary>
+    /// Asks the game to remove a whole stack at the next message of the inventory menu. Returns the number of the
+    /// request. It counts only while <see cref="KeepRemoval"/> is called again and again, so it dies with the trainer.
+    /// </summary>
+    public uint Remove(RemovalTarget target)
+    {
+        if (RemoveFunctions.Any(f => Memory.Bytes(game.Dll + f.Offset, f.Start.Length) is not { } now || !now.SequenceEqual(f.Start)))
+            throw new TrainerException("The game's code is different from what this cheat expects, so nothing was changed.");
+        Place();
+        const string refused = "Windows did not allow the game to be changed.";
+        if (!Memory.Put(at + RemoveRequest, 0u) || Memory.U32(at + RemoveDone) is not { } done || Memory.U32(at + RemoveCancel) is not { } cancelled)
+            throw new TrainerException(refused);
+        // Every request has a number of its own, so an old answer or cancellation never counts for a new one.
+        var number = Math.Max(done, cancelled) + 1;
+        ulong[] what = [target.Player, target.Group, target.List, target.Item, target.Definition, target.Serial];
+        uint[] rest = [target.Place == OwnedPlace.Backpack ? 0u : 1u, (uint)target.Count, target.Seed];
+        var ok = Memory.Write(at + RemovePlayer, MemoryMarshal.AsBytes<ulong>(what)) && Memory.Write(at + RemoveWhere, MemoryMarshal.AsBytes<uint>(rest)) && KeepRemoval();
+        if (!ok) throw new TrainerException(refused);
+        On(MenuMessage);
+        // The number goes last: the game only reads the rest once it is there.
+        if (Memory.Put(at + RemoveRequest, number)) return number;
+        Off(MenuMessage);
+        throw new TrainerException(refused);
+    }
+
+    /// <summary>Lets the waiting request count for a little longer. The game checks this right before it removes anything.</summary>
+    public bool KeepRemoval() =>
+        Memory.Put(at + RemoveUntil, (ulong)(System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * 3 / 2));
+
+    /// <summary>True while the game has not started on the request.</summary>
+    public bool RemovalWaits(uint number) => Memory.U32(at + RemoveRequest) == number;
+
+    /// <summary>The answer to a request, or null while there is none. An outcome of 0 means that the game's function was called.</summary>
+    public (uint Outcome, int Amount)? RemovalResult(uint number)
+    {
+        // The number is read first: once it is there, the rest no longer changes.
+        if (Memory.U32(at + RemoveDone) != number) return null;
+        return Memory.U32(at + RemoveOutcome) is { } outcome && Memory.U32(at + RemoveAmount) is { } amount ? (outcome, (int)amount) : null;
+    }
+
+    /// <summary>Withdraws a request. Returns false if the game has already started on it, or if that cannot be told.</summary>
+    public bool CancelRemoval(uint number)
+    {
+        // In this order: whoever takes the request from now on sees that it was cancelled.
+        if (!Memory.Put(at + RemoveCancel, number) || !RemovalWaits(number)) return false;
+        EndRemoval();
+        return true;
+    }
+
+    /// <summary>Gives the game its own jump back.</summary>
+    public void EndRemoval() => Off(MenuMessage);
 
     // ---- One click upgrades ----
 

@@ -19,6 +19,21 @@ public static class Layout
     public const ulong ClockImport = 0x24820D0, EngineClockImport = 0x1A13108; // the second is relative to the engine DLL
     // Offsets inside the player, the core object and the definition registry.
     public const ulong Backpack = 0x470, Registry = 0xF88, DefinitionTree = 0x38;
+    // What the player owns: the player object, the groups of lists in it, and the classes of those lists.
+    public const ulong Owner = 0x3743430, OwnedStorage = 0x478, ImageSize = 0x3BCF000;
+    public const ulong MainListsType = 0x2812F20, PlainListType = 0x28089C8, AmmoListType = 0x2813450, LooseListType = 0x2813568,
+        ItemsListType = 0x2813338, SpecialListType = 0x2813080, TokenListType = 0x2813798;
+    // An item's description of itself, and the functions a definition answers with. A definition that has
+    // another function in the same place keeps the value somewhere else.
+    public const ulong DescriptionType = 0x27368F8, StackLimit = 0x9F3B40, QualitySource = 0x9EC190, FixedQuality = 0x9E2620,
+        ItemLevel = 0x9EE900, BaseDurability = 0x9F9A90;
+    // Removing: the player's inventory and its class, the functions a removal goes through, and what the player object says about it.
+    public const ulong Inventory = 0x468, InventoryType = 0x24AA6C0, RemoveOwned = 0xDFB4C0, RemoveFromGroup = 0xDFB6E0, RemoveFromMain = 0xDFB760,
+        RemoveFromList = 0xDFB550, RemovalHeard = 0xFBF720, MenuHandler = 0x181C470, HearsRemovals = 0x3498, KeepsItems = 0x382C;
+    /// <summary>Offsets in the player of the slots for weapons, throwables and consumables.</summary>
+    public static readonly ulong[] SlotSets = [0x35E8, 0x36D0, 0x3728];
+    /// <summary>Offsets in the player of the pointers to the items in the player's hands.</summary>
+    public static readonly ulong[] HeldItems = [0x2888, 0x28B0, 0x28D8, 0x2900, 0x2928, 0x2950];
     /// <summary>Key of the tree node that holds the item catalog.</summary>
     public const int CatalogKey = -2;
     /// <summary>Offset in the day cycle of the time, where 0 to 1 is one day.</summary>
@@ -37,6 +52,21 @@ public sealed class Game(IMemory memory, ulong dll)
 
     /// <summary>Follows a pointer in the game DLL and checks the type of what it finds.</summary>
     private bool Is(ulong thing, ulong type) => thing != 0 && Memory.U64(thing) == Dll + type;
+
+    /// <summary>
+    /// True if the object is of the named class, going by the type information the compiler puts in front of
+    /// the class's function table.
+    /// </summary>
+    internal bool IsClass(ulong thing, string name)
+    {
+        var table = Memory.U64(thing);
+        if (table <= Dll || table >= Dll + Layout.ImageSize) return false;
+        var info = Memory.U64(table - 8);
+        if (info <= Dll || info >= Dll + Layout.ImageSize) return false;
+        // Version 1, and the object starts here rather than being part of a larger one.
+        if (Memory.U32(info) != 1 || Memory.U32(info + 4) != 0 || Memory.U32(info + 12) is not { } type || type >= Layout.ImageSize) return false;
+        return Memory.Text(Dll + type + 16, 64) == $".?AV{name}@@";
+    }
 
     /// <summary>Address of a player variable's live value, or 0 if it is not there.</summary>
     public ulong Variable(uint offset, VarKind kind)

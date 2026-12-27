@@ -20,6 +20,9 @@ public partial class OverlayWindow : Window
         Closing += (_, e) => { e.Cancel = !Application.Current.Dispatcher.HasShutdownStarted; if (e.Cancel) Hide(); };
     }
 
+    /// <summary>The number pad types a value now instead of switching cheats.</summary>
+    public bool TakesNumbers => IsVisible && View.TakesNumbers;
+
     public void Open(nint gameWindow)
     {
         game = gameWindow;

@@ -106,7 +106,7 @@ internal sealed class Disguise : IMemory
     public Disguise(FakeGame game)
     {
         inner = game.Memory;
-        foreach (var (offset, start) in Cave.GiveFunctions) Shown[game.Dll + offset] = start;
+        foreach (var (offset, start) in Cave.GiveFunctions.Concat(Cave.RemoveFunctions)) Shown[game.Dll + offset] = start;
     }
 
     public bool Read(ulong address, Span<byte> buffer)

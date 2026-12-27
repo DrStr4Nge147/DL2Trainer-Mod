@@ -35,6 +35,41 @@ Time changes are part of your save and closing the trainer does not undo them.
 
 `Day and night speed` changes how fast the time of day passes and nothing else. Closing the trainer undoes it. After a forced close, restart the game to reset it.
 
+## My items
+
+Lists what you have in the backpack and in the storage, with the quality, level, quantity and durability of each item as the game holds them. `?` means the trainer cannot tell a value for this kind of item.
+
+Two values can be changed, one per item. Choose an item, type the new value and press Enter or `Change`:
+
+- The quantity of a stack, from 1 to the most that stack can hold in the game. Ammo, tokens and quest items can only be viewed, because their limit is not known or a quest may depend on them. A few kinds of ammo that stack like other items are the exception.
+- The durability of a weapon, from 1 to that weapon's own maximum. Broken weapons, and weapons whose maximum is not known such as some guns and crossbows, can only be viewed.
+
+If the game used, moved or reloaded the item since the list was read, the trainer changes nothing, reads the list again and says so. Quality, level and maximum durability cannot be changed, and items cannot be moved here.
+
+A whole stack of materials, consumables or throwables can also be deleted for good, from the backpack or the storage:
+
+1. Choose the item and press Ctrl+Delete or `Delete…`. The page names the item, the quantity and the place, and asks.
+2. Press Ctrl+Enter or `Delete for good`. Esc or `Keep it` keeps the item. Deleting cannot be undone.
+3. Go back to the game and open the inventory within a minute. The game deletes the item itself at that moment, and the trainer checks that only this item is gone and says so.
+
+Until then you can press `Cancel` or Ctrl+Delete. The trainer also drops the request if the item changes, the save is closed or a minute passes, and the game ignores it once the trainer is no longer running. Weapons, outfits, ammo, tokens, quest items, special gear, items the game does not let you drop, and items that you hold or that have a place in the game's item grid, such as a quick slot, cannot be deleted.
+
+| Key | On the My items page |
+|---|---|
+| Letters, Ctrl+F | Search by name, kind, quality or ID |
+| Up, Down | Choose an item |
+| Enter | Go to the value, then change it |
+| Ctrl+Delete | Ask to delete the item, or cancel a waiting deletion |
+| Ctrl+Enter | Confirm the deletion |
+| Tab | Move between search and value |
+| 0-9, number pad | Type the value; the number pad does not switch cheats while the value has the keyboard |
+| F2 | Switch between backpack and storage |
+| F5 | Read the items again |
+| Page Up, Page Down | Previous or next page |
+| Esc | Keep the item, leave the value, clear the search, then close the overlay |
+
+Changes are part of your save and closing the trainer does not undo them, so back up the save first.
+
 ## Add item
 
 The last page adds weapons, outfit parts, consumables, ammo, materials, tokens, blueprints and the like to the backpack without replacing anything. Entries the game cannot add or find again, such as developer test items and enemy weapons, are not listed. Weapons and other gear are added one at a time as separate copies, a blueprint only once, and adding stops when the backpack is full. Set a quantity from 1 to 9,999, then press Enter or click an entry. Each entry shows what type it is, and its ID in a tooltip. Where several share a name, a few dimmed words after it tell them apart, such as `Upgrade 3`, `Rank 12, Dukes` or `Large`; they come from the ID. You can search by name, those words, ID or type. Names that start with what you typed come first and blueprints come last; start with `bp` to see only blueprints. The list stays open, so you can add several in a row.
@@ -51,7 +86,7 @@ The last page adds weapons, outfit parts, consumables, ammo, materials, tokens, 
 
 Added items are part of your save and closing the trainer does not undo them, so back up the save first.
 
-Closing the trainer switches every cheat off and restores the game's code. Money, items, XP, skills, blueprint upgrades, time changes and added items stay in the save. Do not use it together with other trainers or cheat tables.
+Closing the trainer switches every cheat off and restores the game's code. Money, items, XP, skills, blueprint upgrades, time changes, changed quantities and durability, and added or deleted items stay in the save. Do not use it together with other trainers or cheat tables.
 
 ## Build
 
@@ -73,6 +108,6 @@ The first two commands make the builds. The third tests everything against a fak
 
 ## Layout
 
-- `src\DL2Trainer.Core`: memory access, cheats, menu logic. `Catalog.cs` lists every cheat, `Game.cs` holds the addresses, `Pack.cs` reads the items that can be added and `PackMenu.cs` is the logic of the Add item page.
-- `src\DL2Trainer`: tray icon, overlay and hotkeys (WPF). `PackView` is the Add item page.
+- `src\DL2Trainer.Core`: memory access, cheats, menu logic. `Catalog.cs` lists every cheat, `Game.cs` holds the addresses, `Pack.cs` reads the items that can be added and `PackMenu.cs` is the logic of the Add item page. `Owned.cs` reads and changes the player's items, `Removal.cs` deletes them and `OwnedMenu.cs` is the logic of the My items page.
+- `src\DL2Trainer`: tray icon, overlay and hotkeys (WPF). `PackView` is the Add item page and `OwnedView` the My items page.
 - `tests\DL2Trainer.Tests`: tests, without a test framework.

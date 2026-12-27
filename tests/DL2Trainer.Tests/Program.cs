@@ -405,6 +405,8 @@ Check("pages wrap to the inventory", menu.Page == menu.InventoryPage && menu.OnI
 menu.Turn(1);
 Check("pages wrap forward", menu.Page == menu.Pages[0] && !menu.OnInventory);
 menu.Turn(-1); menu.Turn(-1);
+Check("items come before adding them", menu.Page == menu.OwnedPage && menu.OnOwned && !menu.OnInventory);
+menu.Turn(-1);
 Check("pages wrap", menu.Page.Name == "Progress" && menu.Row == menu.Page.Rows[0]);
 var m = RowOf("money");
 menu.Select(m);
@@ -584,6 +586,8 @@ Check("every page has rows", Catalog.Pages.All(p => Catalog.All.Any(c => c.Page 
 // ---- Adding items ----
 PackTests.Run(Check);
 PackMenuTests.Run(Check);
+OwnedTests.Run(Check);
+RemovalTests.Run(Check);
 GiveTests.Run(Check);
 QuickGiveTests.Run(Check);
 

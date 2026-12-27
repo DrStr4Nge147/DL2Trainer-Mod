@@ -20,7 +20,7 @@ last_real      dq 0          ; 60
 last_shown     dq 0          ; 68
 clock_lock     dd 0          ; 70
                dd 0
-magic          db 'DL2TRNR2' ; 78
+magic          db 'DL2TRNR3' ; 78
 matrix         dq 6 dup(0)   ; 80
 entity         dq 2 dup(0)   ; B0
 none1          dq 8 dup(0)   ; C0
@@ -52,6 +52,25 @@ fn_desc_valid  dq 0          ; 1C8
 fn_set_count   dq 0          ; 1D0
 fn_desc_free   dq 0          ; 1D8
 fn_loaded_ammo dq 0          ; 1E0  whether an item category is loaded ammo
+fn_menu        dq 0          ; 1E8  the game's handler of inventory menu messages
+owner_ptr      dq 0          ; 1F0  address of the pointer to the player that owns the inventory
+remove_player  dq 0          ; 1F8  what the request was made for; all of it must still be so
+remove_group   dq 0          ; 200
+remove_list    dq 0          ; 208
+remove_item    dq 0          ; 210
+remove_def     dq 0          ; 218
+remove_serial  dq 0          ; 220
+remove_until   dq 0          ; 228  clock value after which the request no longer counts
+remove_type    dq 0          ; 230  class of an item
+remove_where   dd 0          ; 238  0 backpack, 1 storage
+remove_count   dd 0          ; 23C
+remove_seed    dd 0          ; 240
+remove_request dd 0          ; 244  number of the waiting request, 0 none
+remove_cancel  dd 0          ; 248  number of the last cancelled request
+remove_done    dd 0          ; 24C  number of the last finished request
+remove_result  dd 0          ; 250  0 called, 1 too late, 2 save changed, 3 list in use, 4 not there, 5 item changed
+remove_amount  dd 0          ; 254  what the game says it removed
+off_menu       dd menu_hook - base   ; 258
 
 ALIGN 16
 ; Once per frame on the game thread, at the end of the day cycle update.
@@ -354,5 +373,125 @@ clock_same:
   add rsp,30h
   pop rbx
   ret
+
+; In front of the inventory menu's message handler, where the game removes items itself.
+; Removes one whole stack, once per request. The handler runs on changing threads.
+menu_hook:
+  cmp dword ptr [remove_request],0
+  jne remove_start
+  jmp qword ptr [fn_menu]
+remove_start:
+  push rbx
+  push rsi
+  push rdi
+  sub rsp,90h                 ; 00-27 outgoing arguments, 28 clock, 30-4F and 50-8F the handler's arguments
+  mov [rsp+30h],rcx
+  mov [rsp+38h],rdx
+  mov [rsp+40h],r8
+  mov [rsp+48h],r9
+  movaps [rsp+50h],xmm0
+  movaps [rsp+60h],xmm1
+  movaps [rsp+70h],xmm2
+  movaps [rsp+80h],xmm3
+  ; Take the request, so that no other thread can carry it out too.
+  mov eax,[remove_request]
+  test eax,eax
+  je remove_out
+  xor ecx,ecx
+  lock cmpxchg dword ptr [remove_request],ecx
+  jne remove_out
+  mov esi,eax
+  mov dword ptr [remove_amount],0
+  mov ebx,1
+  cmp [remove_cancel],esi
+  je remove_finished
+  mov qword ptr [rsp+28h],0
+  lea rcx,[rsp+28h]
+  call qword ptr [fn_clock]
+  mov rax,[rsp+28h]
+  cmp rax,[remove_until]
+  jg remove_finished
+  inc ebx                     ; 2: the same player with the same inventory
+  mov rax,[owner_ptr]
+  mov rdi,[rax]
+  test rdi,rdi
+  je remove_finished
+  cmp rdi,[remove_player]
+  jne remove_finished
+  mov eax,[remove_where]
+  mov rdx,[rdi+rax*8+470h]
+  cmp rdx,[remove_group]
+  jne remove_finished
+  inc ebx                     ; 3: nobody is being told about a change of this list
+  mov rdx,[remove_list]
+  cmp byte ptr [rdx+30h],0
+  jne remove_finished
+  inc ebx                     ; 4: the item is still in the list
+  mov r8,[rdx+38h]
+  mov r9,r8
+  shr r9,56
+  dec r9d
+  jns remove_counted          ; a short list has its length + 1 in the top byte
+  mov r9d,[rdx+40h]
+remove_counted:
+  cmp r9d,5000                ; no list is this long
+  ja remove_finished
+  shl r8,16
+  shr r8,16
+  mov r10,[remove_item]
+remove_look:
+  dec r9d
+  js remove_finished
+  mov rax,[r8]
+  add r8,8
+  shl rax,16
+  shr rax,16
+  cmp rax,r10
+  jne remove_look
+  inc ebx                     ; 5: and it is still the same
+  mov rax,[remove_type]
+  cmp [r10],rax
+  jne remove_finished
+  mov rax,[r10+48h]
+  shl rax,16
+  shr rax,16
+  cmp rax,[remove_def]
+  jne remove_finished
+  mov rax,[remove_serial]
+  cmp [r10+1A8h],rax
+  jne remove_finished
+  mov eax,[remove_seed]
+  cmp [r10+50h],eax
+  jne remove_finished
+  mov eax,[remove_count]
+  cmp [r10+10h],eax
+  jne remove_finished
+  xor ebx,ebx
+  lea rcx,[rdi+468h]          ; the player's inventory
+  mov rdx,r10
+  mov r8d,-1                  ; the whole stack
+  mov r9d,15                  ; the reason the game gives when it clears an entry away
+  mov eax,[remove_where]
+  mov [rsp+20h],rax
+  mov rax,[rcx]
+  call qword ptr [rax+80h]
+  mov [remove_amount],eax
+remove_finished:
+  mov [remove_result],ebx
+  mov [remove_done],esi       ; last, so the other fields are complete
+remove_out:
+  mov rcx,[rsp+30h]
+  mov rdx,[rsp+38h]
+  mov r8,[rsp+40h]
+  mov r9,[rsp+48h]
+  movaps xmm0,[rsp+50h]
+  movaps xmm1,[rsp+60h]
+  movaps xmm2,[rsp+70h]
+  movaps xmm3,[rsp+80h]
+  add rsp,90h
+  pop rdi
+  pop rsi
+  pop rbx
+  jmp qword ptr [fn_menu]
 _TEXT ENDS
 END
