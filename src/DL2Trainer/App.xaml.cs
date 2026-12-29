@@ -18,6 +18,7 @@ public partial class App : Application
     private Menu menu = null!;
     private OverlayWindow overlay = null!;
     private ToastWindow toast = null!;
+    private GuideWindow guide = null!;
     private QuickGive give = null!;
     private QuickWindow quick = null!;
     private TrayIcon? tray;
@@ -44,12 +45,14 @@ public partial class App : Application
         menu = new Menu(trainer, preferences);
         overlay = new OverlayWindow { DataContext = menu };
         toast = new ToastWindow();
+        guide = new GuideWindow();
         menu.Leave += overlay.Hide;
         give = new QuickGive(trainer);
         quick = new QuickWindow(give);
         // The overlay shows this itself.
         trainer.Given += (text, error) => { if (!overlay.IsVisible) Toast(text, error); };
         trainer.Removed += (text, error) => { if (!overlay.IsVisible) Toast(text, error); };
+        trainer.Finder.Found += text => { menu.Say(text); if (!overlay.IsVisible) Toast(text, false); };
         trainer.Notice += text => { menu.Say(text, true); Toast(text, true); };
         tray = new TrayIcon(GetResourceStream(new Uri("app.ico", UriKind.Relative)).Stream, preferences.Sounds, preferences.Remember);
         tray.Sounds += preferences.SetSounds;
@@ -63,6 +66,7 @@ public partial class App : Application
 
         Every(50, Beat);
         Every(20, Keys);
+        Every(33, Guide);
     }
 
     private static void Every(int ms, Action action)
@@ -165,6 +169,19 @@ public partial class App : Application
             if (cheat.IsSwitch && !error && preferences.Sounds) Chime.Play(trainer.IsOn(id));
             if (!overlay.IsVisible) Toast(text, error);
         }
+    }
+
+    /// <summary>Shows the way to the chosen place while the game is in front and nothing of ours covers it.</summary>
+    private void Guide()
+    {
+        var finder = trainer.Finder;
+        if (finder.Target is not { } target || trainer.ProcessId == 0 || overlay.IsVisible || quick.IsVisible
+            || Native.FrontProcess() != trainer.ProcessId || finder.Point() is not { } way)
+        {
+            if (guide.IsVisible) guide.Hide();
+            return;
+        }
+        guide.Point(target.Title, way, Native.GetForegroundWindow());
     }
 
     private bool Pressed(int key)

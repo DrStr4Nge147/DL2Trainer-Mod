@@ -59,11 +59,13 @@ internal static class LiveCheck
         // trainer that was closed by force, so writes are blocked here.
         var guard = new ReadOnlyMemory(p);
         trainer.Connect(guard, dll, engine);
+        trainer.Places = new Places(() => Places.ArchiveFor(p.ModulePath(Layout.GameDll)), new Language(Language.ArchiveFor(p.ModulePath(Layout.GameDll))).DisplayName);
         for (var i = 0; i < 10; i++) trainer.Tick();
         Console.WriteLine($"trainer: {trainer.Status}, numbers shown: {Catalog.All.Count(c => c.Whole && trainer.Read(c) is not null)} of {Catalog.All.Count(c => c.Whole)}");
         PackReport(p, new Pack(new Game(guard, dll), new Language(Language.ArchiveFor(p.ModulePath(Layout.GameDll)))),
             new Language(Language.ArchiveFor(p.ModulePath(Layout.GameDll))));
         OwnedReport(guard, dll, new Language(Language.ArchiveFor(p.ModulePath(Layout.GameDll))));
+        FinderReport(trainer);
         Console.WriteLine($"writes attempted: {guard.Refused}");
         return 0;
     }
@@ -97,6 +99,28 @@ internal static class LiveCheck
             }
         }
         catch (TrainerException e) { Console.WriteLine($"pack: {e.Message}"); }
+    }
+
+    /// <summary>What is left to find, to compare with the game. Only reads.</summary>
+    private static void FinderReport(Trainer trainer)
+    {
+        var game = trainer.Game!;
+        var watch = Stopwatch.StartNew();
+        var places = trainer.Places!.All;
+        Console.WriteLine($"places: {places.Count} ({string.Join(", ", places.GroupBy(x => x.Map + " " + x.Set).Select(g => $"{g.Key} {g.Count()}"))}), {watch.ElapsedMilliseconds} ms");
+        watch.Restart();
+        var collected = game.Collected(Places.Prefix);
+        Console.WriteLine($"collected: {collected?.Count.ToString() ?? "unknown"}, of these places: {places.Count(x => collected?.Contains(x.Id) == true)}, {watch.ElapsedMilliseconds} ms");
+        var here = game.Memory.Bytes(game.PlayerMatrix(), 48);
+        Console.WriteLine($"map: {game.Map()}, right of the view: {(here is null ? null : game.ViewRight(Landing.Position(here)))?.ToString() ?? "not the player's"}, "
+            + $"right of the body: {(here is null ? "" : $"({-BitConverter.ToSingle(here, 0)}, {-BitConverter.ToSingle(here, 0x20)})")}");
+        var map = trainer.Finder.Map ?? Places.City;
+        foreach (var set in Places.Sets)
+        {
+            var left = trainer.Finder.Left(set, map, collected);
+            Console.WriteLine($"{set}: {left.Count} left of {places.Count(x => x.Set == set && x.Map == map)}");
+            foreach (var x in left.Take(6)) Console.WriteLine($"  {x.Title} [{x.Id}] {(trainer.Finder.Map is null ? null : trainer.Finder.To(x))}");
+        }
     }
 
     /// <summary>What the player has, to compare with the game's menu. Only reads.</summary>

@@ -12,7 +12,7 @@ namespace DL2Trainer.Tests;
 internal sealed unsafe partial class FakeGame
 {
     public readonly GameProcess Memory = GameProcess.Open(Environment.ProcessId);
-    public readonly ulong Dll = Alloc(0x3BCF000), Engine = Alloc(0x1A14000), Heap = Alloc(0x400000);
+    public readonly ulong Dll = Alloc(0x3BCF000), Engine = Alloc(0x29C8000), Heap = Alloc(0x400000);
     private ulong next;
     public readonly ulong Player, Matrix, Wallet, Cash, Scrap, Waypoints, Clock, Agent, InhibitorIcon;
     public readonly Dictionary<string, ulong> Levels = [];

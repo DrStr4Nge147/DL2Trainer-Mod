@@ -34,6 +34,13 @@ public static class Layout
     public static readonly ulong[] SlotSets = [0x35E8, 0x36D0, 0x3728];
     /// <summary>Offsets in the player of the pointers to the items in the player's hands.</summary>
     public static readonly ulong[] HeldItems = [0x2888, 0x28B0, 0x28D8, 0x2900, 0x2928, 0x2950];
+    /// <summary>
+    /// The matrix from the world to the screen, relative to the engine DLL. Its rows are right, up, depth and
+    /// forward, each with its distance from the origin.
+    /// </summary>
+    public const ulong View = 0x29C7D10;
+    /// <summary>The list of the collectibles and blueprints the player has, and the path of the loaded map in the level.</summary>
+    public const ulong Collectibles = 0x48, CollectiblesType = 0x2808AE0, MapPath = 0x88;
     /// <summary>Key of the tree node that holds the item catalog.</summary>
     public const int CatalogKey = -2;
     /// <summary>Offset in the day cycle of the time, where 0 to 1 is one day.</summary>
@@ -45,7 +52,8 @@ public static class Layout
 public enum VarKind { Float, Bool }
 
 /// <summary>Reads the running game: player variables, inventory, position, waypoint, clock and agents.</summary>
-public sealed class Game(IMemory memory, ulong dll)
+/// <param name="engine">Address of the engine DLL, which is only needed for the view.</param>
+public sealed class Game(IMemory memory, ulong dll, ulong engine = 0)
 {
     public IMemory Memory { get; } = memory;
     public ulong Dll { get; } = dll;
@@ -99,6 +107,69 @@ public sealed class Game(IMemory memory, ulong dll)
         return list != 0 && Memory.U32(node + 0x28) is { } index ? list + (index & 0xFFF) * 0x30 : 0;
     }
 
+    private ulong Level()
+    {
+        var core = Memory.U64(Dll + Layout.Core);
+        var session = core != 0 ? Memory.U64(core + 0x140) : 0;
+        return session != 0 ? Memory.U64(session + 0x1440) : 0;
+    }
+
+    /// <summary>The game's name for the loaded map, such as "city", or null.</summary>
+    public string? Map()
+    {
+        var level = Level();
+        var path = level != 0 ? Memory.Text(Memory.U64(level + Layout.MapPath) & MemoryExtensions.PointerMask, 128) : null;
+        return path?.Split('/') is [.., var folder, _] ? folder : null;
+    }
+
+    /// <summary>
+    /// The direction to the right of the view on the ground, with length 1. Null when the view is not the player's,
+    /// as in a cutscene, or cannot be read.
+    /// </summary>
+    public (float X, float Z)? ViewRight((float X, float Y, float Z) player)
+    {
+        if (engine == 0 || Memory.Bytes(engine + Layout.View, 64) is not { } raw) return null;
+        float At(int row, int column) => BitConverter.ToSingle(raw, row * 16 + column * 4);
+        // Each row measures how far a point is to that side of the view, times a zoom.
+        bool Near(int row)
+        {
+            var length = MathF.Sqrt(At(row, 0) * At(row, 0) + At(row, 1) * At(row, 1) + At(row, 2) * At(row, 2));
+            var side = At(row, 0) * player.X + At(row, 1) * player.Y + At(row, 2) * player.Z + At(row, 3);
+            return length is > 0.1f and < 100 && Math.Abs(side / length) < 5;
+        }
+        if (!Near(0) || !Near(1) || !Near(3)) return null;
+        var flat = MathF.Sqrt(At(0, 0) * At(0, 0) + At(0, 2) * At(0, 2));
+        return flat > 0.01f ? (At(0, 0) / flat, At(0, 2) / flat) : null;
+    }
+
+    /// <summary>
+    /// The names of the collectibles the player has that start with some text, or null if they cannot be read.
+    /// The game keeps only their catalog indexes.
+    /// </summary>
+    public IReadOnlySet<string>? Collected(string prefix)
+    {
+        var box = Container();
+        var list = box != 0 ? Memory.U64(box + Layout.Collectibles) : 0;
+        if (!Is(list, Layout.CollectiblesType)) return null;
+        var (entries, count) = Memory.List(list + 0x38, 20000);
+        var (items, size) = ItemCatalog(60000);
+        if (size == 0) return null;
+        var found = new HashSet<string>();
+        // An empty list has no memory of its own.
+        if (count == 0) return Memory.U32(list + 0x40) is 0 ? found : null;
+        if (Memory.Bytes(entries, count * 8) is not { } raw || Memory.Bytes(items, size * 8) is not { } catalog) return null;
+        for (var i = 0; i < count; i++)
+        {
+            var index = BitConverter.ToUInt32(raw, i * 8);
+            if (index >= size) return null;
+            var item = BitConverter.ToUInt64(catalog, (int)index * 8) & MemoryExtensions.PointerMask;
+            var name = item != 0 ? Memory.Text(Memory.U64(item + 8) & MemoryExtensions.PointerMask, 64) : null;
+            if (name is null) return null;
+            if (name.StartsWith(prefix, StringComparison.Ordinal)) found.Add(name);
+        }
+        return found;
+    }
+
     /// <summary>
     /// Map waypoint, or null if none is set. Its height is the player's own height from when it was placed.
     /// This is the level's own list, which the map draws. The copy in the player object is only for
@@ -106,9 +177,7 @@ public sealed class Game(IMemory memory, ulong dll)
     /// </summary>
     public (float X, float Y, float Z)? Waypoint()
     {
-        var core = Memory.U64(Dll + Layout.Core);
-        var session = core != 0 ? Memory.U64(core + 0x140) : 0;
-        var level = session != 0 ? Memory.U64(session + 0x1440) : 0;
+        var level = Level();
         var waypoints = level != 0 ? Memory.U64(level + 0x23D0) : 0;
         if (waypoints == 0) return null;
         var (list, count) = Memory.List(waypoints, 64);

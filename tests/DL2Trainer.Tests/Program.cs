@@ -407,6 +407,8 @@ Check("pages wrap forward", menu.Page == menu.Pages[0] && !menu.OnInventory);
 menu.Turn(-1); menu.Turn(-1);
 Check("items come before adding them", menu.Page == menu.OwnedPage && menu.OnOwned && !menu.OnInventory);
 menu.Turn(-1);
+Check("the finder comes before the items", menu.Page == menu.FinderPage && menu.OnFinder && !menu.OnOwned);
+menu.Turn(-1);
 Check("pages wrap", menu.Page.Name == "Progress" && menu.Row == menu.Page.Rows[0]);
 var m = RowOf("money");
 menu.Select(m);
@@ -588,6 +590,7 @@ PackTests.Run(Check);
 PackMenuTests.Run(Check);
 OwnedTests.Run(Check);
 RemovalTests.Run(Check);
+FinderTests.Run(Check);
 GiveTests.Run(Check);
 QuickGiveTests.Run(Check);
 

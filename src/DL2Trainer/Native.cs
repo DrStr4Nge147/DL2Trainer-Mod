@@ -86,6 +86,18 @@ internal static class Native
         }
     }
 
+    /// <summary>Centres a window at the top of the game, on whichever screen that is. The width and the margin are in the window's own units.</summary>
+    public static void PlaceTop(nint window, nint game, double width, double margin)
+    {
+        if (!GetWindowRect(game, out var r)) return;
+        // First move it to that screen, so its size follows that screen's scaling.
+        for (var i = 0; i < 2; i++)
+        {
+            var scale = GetDpiForWindow(window) / 96.0;
+            SetWindowPos(window, -1, (r.Left + r.Right - (int)(width * scale)) / 2, r.Top + (int)(margin * scale), 0, 0, 0x0001 | 0x0010); // keep size, do not activate
+        }
+    }
+
     /// <summary>The game locks the mouse to its window, and joining its input can pass on its hidden cursor. Undoes both.</summary>
     public static void FreeCursor()
     {

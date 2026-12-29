@@ -1,0 +1,14 @@
+<Window x:Class="DL2Trainer.GuideWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Dying Light 2 Trainer arrow" Width="250" Height="64" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False" Focusable="False" IsHitTestVisible="False">
+  <Border CornerRadius="8" BorderThickness="1" BorderBrush="#33373F" Background="#E617191D" Padding="12,0,14,0">
+    <DockPanel>
+      <Path DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center" Fill="{StaticResource Accent}" Data="M16,2 L27,28 L16,22 L5,28 Z" RenderTransformOrigin="0.5,0.5">
+        <Path.RenderTransform><RotateTransform x:Name="Turn" /></Path.RenderTransform>
+      </Path>
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock x:Name="Way" FontFamily="{StaticResource Ui}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Text}" />
+        <TextBlock x:Name="Line" FontFamily="{StaticResource Ui}" FontSize="12" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </DockPanel>
+  </Border>
+</Window>

@@ -38,6 +38,7 @@
               <DataTrigger Binding="{Binding Name}" Value="Shops"><Setter TargetName="I" Property="Text" Value="&#xE7BF;" /></DataTrigger>
               <DataTrigger Binding="{Binding Name}" Value="Materials"><Setter TargetName="I" Property="Text" Value="&#xE7B8;" /></DataTrigger>
               <DataTrigger Binding="{Binding Name}" Value="Progress"><Setter TargetName="I" Property="Text" Value="&#xE9D9;" /></DataTrigger>
+              <DataTrigger Binding="{Binding Name}" Value="Finder"><Setter TargetName="I" Property="Text" Value="&#xE707;" /></DataTrigger>
               <DataTrigger Binding="{Binding Name}" Value="My items"><Setter TargetName="I" Property="Text" Value="&#xE8FD;" /></DataTrigger>
               <DataTrigger Binding="{Binding Name}" Value="Add item"><Setter TargetName="I" Property="Text" Value="&#xE8B7;" /></DataTrigger>
               <DataTrigger Binding="{Binding Active}" Value="0"><Setter TargetName="N" Property="Visibility" Value="Collapsed" /></DataTrigger>
@@ -182,6 +183,7 @@
         </DockPanel>
         <local:PackView x:Name="Pack" DataContext="{Binding Inventory}" Visibility="Collapsed" />
         <local:OwnedView x:Name="Owned" DataContext="{Binding Owned}" Visibility="Collapsed" />
+        <local:FinderView x:Name="Finder" DataContext="{Binding Finder}" Visibility="Collapsed" />
       </Grid>
     </DockPanel>
   </Grid>

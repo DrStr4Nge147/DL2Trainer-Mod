@@ -1,0 +1,84 @@
+<UserControl x:Class="DL2Trainer.FinderView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <!-- One of the lists. The open one is marked. -->
+    <Style x:Key="Set" TargetType="Button" BasedOn="{StaticResource Plain}">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+          <Setter Property="Background" Value="{StaticResource Raised}" />
+          <Setter Property="Foreground" Value="{StaticResource Accent}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="Cell" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{StaticResource Dim}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+  </UserControl.Resources>
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="28,16,28,6" MinHeight="34">
+      <Button DockPanel.Dock="Right" Style="{StaticResource Press}" Height="32" Width="34" Padding="0" Margin="6,0,0,0" FontFamily="{StaticResource Icons}" FontSize="14" Content="&#xE72C;" Click="RefreshClick" ToolTip="Refresh (F5)" AutomationProperties.Name="Refresh" />
+      <TextBlock Text="Finder" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" />
+    </DockPanel>
+    <ItemsControl DockPanel.Dock="Top" Margin="18,0,18,10" ItemsSource="{Binding Sets}" Focusable="False">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate><Button Style="{StaticResource Set}" Content="{Binding Name}" Tag="{Binding IsOpen}" Click="SetClick" /></DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <Grid>
+      <StackPanel x:Name="Empty" Margin="56,28" VerticalAlignment="Top">
+        <TextBlock Text="{Binding EmptyTitle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding EmptyText}" FontSize="13" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,6,0,0" />
+      </StackPanel>
+
+      <DockPanel x:Name="Entries" Margin="18,0,8,4">
+        <TextBox x:Name="Search" Cursor="IBeam" DockPanel.Dock="Top" Margin="10,0,10,6" Style="{StaticResource Input}" Tag="Search by name" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search places" />
+        <TextBlock DockPanel.Dock="Top" Margin="10,0,24,6" Text="{Binding Note}" FontSize="12" Foreground="{StaticResource Dim}" TextWrapping="Wrap">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Note}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style>
+          </TextBlock.Style>
+        </TextBlock>
+
+        <Border DockPanel.Dock="Bottom" Margin="10,6,10,6" Padding="14,10" CornerRadius="6" Background="{StaticResource Raised}">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{Binding TargetText}" FontSize="13" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+              <Button Style="{StaticResource Press}" Height="32" Content="Point the arrow" Click="PointClick" />
+              <Button Style="{StaticResource Press}" Height="32" Margin="8,0,0,0" Content="Teleport" Click="TeleportClick" IsEnabled="{Binding CanTeleport}" ToolTip="Ctrl+Enter" />
+              <Button Style="{StaticResource Press}" Height="32" Margin="8,0,0,0" Content="Arrow off" Click="StopClick" Visibility="{Binding Tracking, Converter={StaticResource Shown}}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <Grid DockPanel.Dock="Top" Margin="10,0,24,3">
+          <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="86" /><ColumnDefinition Width="96" /></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding CountText}" Style="{StaticResource Cell}" FontSize="11" />
+          <TextBlock Grid.Column="1" Text="Distance" Style="{StaticResource Cell}" FontSize="11" HorizontalAlignment="Right" />
+          <TextBlock Grid.Column="2" Text="Height" Style="{StaticResource Cell}" FontSize="11" HorizontalAlignment="Right" ToolTip="How far it is above or below you" />
+        </Grid>
+        <ListBox x:Name="Rows" Style="{StaticResource Lines}" ItemsSource="{Binding Results}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Left to find">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid Height="34" Background="Transparent" MouseLeftButtonDown="RowDown" AutomationProperties.Name="{Binding Title}">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="86" /><ColumnDefinition Width="96" /></Grid.ColumnDefinitions>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="Arrow" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding IsTarget, Converter={StaticResource Shown}}" />
+                  <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Title}" />
+                </DockPanel>
+                <TextBlock Grid.Column="1" Text="{Binding Distance}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding Height}" Style="{StaticResource Cell}" HorizontalAlignment="Right" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

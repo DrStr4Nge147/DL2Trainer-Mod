@@ -35,6 +35,39 @@ Time changes are part of your save and closing the trainer does not undo them.
 
 `Day and night speed` changes how fast the time of day passes and nothing else. Closing the trainer undoes it. After a forced close, restart the game to reset it.
 
+## Finder
+
+Lists what is still to be found on the map you are on, nearest first, with the distance and how far each is above or below you. Each kind has a list of its own:
+
+| List | The city | Bloody Ties |
+|---|---|---|
+| Inhibitors | 53 | none |
+| Postcards | 71 | none |
+| Tapes | 60 | 4 |
+| Notes | 95 | 24 |
+| Main quests | 31 | 3 |
+| Side quests | 180 | 16 |
+| New Game+ (inhibitors that are only there in New Game+) | 30 | none |
+
+Collectibles you already have are left out, because the game says which ones you have. Those that are not lying on a map are not listed, such as the 73 other inhibitors and the tapes and notes that come from quests or events. Three collectibles can be in one of two places and have a line for each.
+
+Quests are listed by their title at the place where they start: a person, a quest board, or the first spot the quest leads to. The search also finds the person in brackets. The game does not say which quests you have finished, so all of them stay on the list. The start may be empty when the quest is finished or not unlocked yet. Those marked `Survivors` or `Peacekeepers` are only there if that side holds the place. Not listed are quests without a starting place on these two maps: `Pilgrim's Path`, `Hope Plaza Tower`, one of the two called `Space Cock`, and the outfit hunts `Data Collection`, `Keep the Balance`, `Master the Night`, `Wolf Cub`, `Grown Wolf`, `Let Gravity Do the Work`, `Escape Velocity` and `Cold Space`.
+
+Choose a line and press Enter for an arrow at the top of the game. Up means straight ahead of where you look, and next to it are the distance and the height. When you collect the target, the arrow goes on to the nearest one that is left in the same list. Enter on the same line or `Arrow off` removes it. The arrow is hidden while you are on another map than its target.
+
+`Teleport` takes you there, looking for the floor right at that spot. Some places are inside buildings that the game opens in a quest or at a certain time, so save first.
+
+| Key | On the Finder page |
+|---|---|
+| Letters, Ctrl+F | Search by name |
+| Up, Down | Choose a line |
+| Enter | Arrow on or off |
+| Ctrl+Enter | Teleport there |
+| F2 | Next list |
+| F5 | Read again and sort by distance |
+| Page Up, Page Down | Previous or next page |
+| Esc | Clear the search, then close the overlay |
+
 ## My items
 
 Lists what you have in the backpack and in the storage, with the quality, level, quantity and durability of each item as the game holds them. `?` means the trainer cannot tell a value for this kind of item.
@@ -108,6 +141,6 @@ The first two commands make the builds. The third tests everything against a fak
 
 ## Layout
 
-- `src\DL2Trainer.Core`: memory access, cheats, menu logic. `Catalog.cs` lists every cheat, `Game.cs` holds the addresses, `Pack.cs` reads the items that can be added and `PackMenu.cs` is the logic of the Add item page. `Owned.cs` reads and changes the player's items, `Removal.cs` deletes them and `OwnedMenu.cs` is the logic of the My items page.
-- `src\DL2Trainer`: tray icon, overlay and hotkeys (WPF). `PackView` is the Add item page and `OwnedView` the My items page.
+- `src\DL2Trainer.Core`: memory access, cheats, menu logic. `Catalog.cs` lists every cheat, `Game.cs` holds the addresses, `Pack.cs` reads the items that can be added and `PackMenu.cs` is the logic of the Add item page. `Owned.cs` reads and changes the player's items, `Removal.cs` deletes them and `OwnedMenu.cs` is the logic of the My items page. `Places.cs` has the locations: inhibitors from the game's files, and the rest from `places.tsv`. `python tools\places.py "<game folder>"` makes that table again after a game update; it only reads the game and stops if its positions do not agree with the game's own. `Finder.cs` works out the way to one and `FinderMenu.cs` is the logic of the Finder page.
+- `src\DL2Trainer`: tray icon, overlay and hotkeys (WPF). `PackView` is the Add item page, `OwnedView` the My items page and `FinderView` the Finder page. `GuideWindow` is the arrow.
 - `tests\DL2Trainer.Tests`: tests, without a test framework.

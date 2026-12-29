@@ -57,7 +57,7 @@ public sealed class Menu : Observable
     private PageView page, home;
     private RowView row;
     private string? message;
-    private bool messageIsError, ready, searching, onInventory, onOwned;
+    private bool messageIsError, ready, searching, onInventory, onOwned, onFinder;
     private string status = "", edit = "", query = "";
     private long messageUntil;
 
@@ -67,14 +67,16 @@ public sealed class Menu : Observable
         (this.trainer, this.preferences, this.clock) = (trainer, preferences, clock ?? (() => Environment.TickCount64));
         Inventory = new PackMenu(trainer, Say);
         Owned = new OwnedMenu(trainer, Say);
-        Pages = [.. Catalog.Pages.Select(p => new PageView(p, [.. Catalog.All.Where(c => c.Page == p).Select(c => new RowView(c))])), OwnedPage, InventoryPage];
+        Finder = new FinderMenu(trainer, Say);
+        Finder.Leave += () => Leave?.Invoke();
+        Pages = [.. Catalog.Pages.Select(p => new PageView(p, [.. Catalog.All.Where(c => c.Page == p).Select(c => new RowView(c))])), FinderPage, OwnedPage, InventoryPage];
         page = home = Pages[0];
         row = page.Rows[0];
         page.IsSelected = row.IsSelected = true;
         Refresh();
     }
 
-    /// <summary>The pages of cheats, then the player's items and the inventory.</summary>
+    /// <summary>The pages of cheats, then what is to be found, the player's items and the inventory.</summary>
     public IReadOnlyList<PageView> Pages { get; }
     /// <summary>A page without rows: <see cref="Inventory"/> fills it.</summary>
     public PageView InventoryPage { get; } = new("Add item", []);
@@ -84,6 +86,10 @@ public sealed class Menu : Observable
     public PageView OwnedPage { get; } = new("My items", []);
     public OwnedMenu Owned { get; }
     public bool OnOwned { get => onOwned; private set => Set(ref onOwned, value); }
+    /// <summary>The third page without rows: <see cref="Finder"/> fills it.</summary>
+    public PageView FinderPage { get; } = new("Finder", []);
+    public FinderMenu Finder { get; }
+    public bool OnFinder { get => onFinder; private set => Set(ref onFinder, value); }
     public PageView Page { get => page; private set => Set(ref page, value); }
     public RowView Row { get => row; private set => Set(ref row, value); }
     public string? Message { get => message; private set => Set(ref message, value); }
@@ -122,8 +128,10 @@ public sealed class Menu : Observable
         Message = null;
         OnInventory = to == InventoryPage;
         OnOwned = to == OwnedPage;
+        OnFinder = to == FinderPage;
         if (OnInventory) Inventory.Shown();
         if (OnOwned) Owned.Shown();
+        if (OnFinder) Finder.Shown();
         Refresh();
     }
 
@@ -357,6 +365,7 @@ public sealed class Menu : Observable
         if (Message is not null && clock() > messageUntil) Message = null;
         if (OnInventory) Inventory.Watch();
         if (OnOwned) Owned.Watch();
+        if (OnFinder) Finder.Watch();
         foreach (var p in Pages) p.Active = p.Rows.Count(r => trainer.IsOn(r.Cheat.Id));
         foreach (var r in Page.Rows)
         {

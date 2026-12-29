@@ -23,7 +23,7 @@ public partial class MenuView : UserControl
     public event Action? CloseRequested;
     private Menu Model => (Menu)DataContext;
     /// <summary>The visible page with text fields of its own, or null on a page of cheats.</summary>
-    private IFormPage? Form => Model.OnInventory ? Pack : Model.OnOwned ? Owned : null;
+    private IFormPage? Form => Model.OnInventory ? Pack : Model.OnOwned ? Owned : Model.OnFinder ? Finder : null;
 
     /// <summary>The number pad types a value now instead of switching cheats.</summary>
     public bool TakesNumbers => Model.OnOwned && Owned.TakesNumbers;
@@ -35,9 +35,10 @@ public partial class MenuView : UserControl
         {
             Model.Inventory.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PackMenu.Help)) ShowHelp(); };
             Model.Owned.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(OwnedMenu.Help)) ShowHelp(); };
+            Model.Finder.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(FinderMenu.Help)) ShowHelp(); };
             Model.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName is nameof(Menu.OnInventory) or nameof(Menu.OnOwned)) ShowForm();
+                if (e.PropertyName is nameof(Menu.OnInventory) or nameof(Menu.OnOwned) or nameof(Menu.OnFinder)) ShowForm();
                 if (e.PropertyName == nameof(Menu.Page)) Scroller.ScrollToTop();
                 if (e.PropertyName is nameof(Menu.Row) or nameof(Menu.Page) or nameof(Menu.Searching)) { ShowRow(); ShowHelp(); }
             };
@@ -51,6 +52,7 @@ public partial class MenuView : UserControl
             Focus();
             if (Model is { OnInventory: true }) Model.Inventory.Shown();
             if (Model is { OnOwned: true }) Model.Owned.Shown();
+            if (Model is { OnFinder: true }) Model.Finder.Shown();
         };
         // Those pages pass the keyboard on to their search box.
         GotKeyboardFocus += (_, e) => { if (e.NewFocus == this) Form?.FocusLater(); };
@@ -59,7 +61,7 @@ public partial class MenuView : UserControl
     private void ShowForm()
     {
         static Visibility If(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
-        (Cheats.Visibility, Pack.Visibility, Owned.Visibility) = (If(Form is null), If(Model.OnInventory), If(Model.OnOwned));
+        (Cheats.Visibility, Pack.Visibility, Owned.Visibility, Finder.Visibility) = (If(Form is null), If(Model.OnInventory), If(Model.OnOwned), If(Model.OnFinder));
         if (Form is { } form) form.FocusLater(); else Focus();
         ShowHelp();
     }
@@ -71,7 +73,7 @@ public partial class MenuView : UserControl
     {
         if (Form is not null)
         {
-            Help.Text = (Model.OnInventory ? Model.Inventory.Help : Model.Owned.Help) + "   Insert: close";
+            Help.Text = (Model.OnInventory ? Model.Inventory.Help : Model.OnOwned ? Model.Owned.Help : Model.Finder.Help) + "   Insert: close";
             return;
         }
         var r = Model.Row;

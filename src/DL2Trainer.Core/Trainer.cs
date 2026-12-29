@@ -33,6 +33,13 @@ public sealed class Trainer : IDisposable
     public Pack? Pack { get; private set; }
     /// <summary>The items the player has, or null while not connected. Use it from the same thread as the trainer.</summary>
     public Owned? Owned { get; private set; }
+    /// <summary>What there is to find, or null while not connected.</summary>
+    public Places? Places { get; internal set; }
+    /// <summary>Points the way to a place. It stays the same while the game comes and goes.</summary>
+    public Finder Finder { get; }
+
+    public Trainer() => Finder = new Finder(this);
+
     /// <summary>One line for the user about the connection.</summary>
     public string Status { get; private set; } = "Game not running";
     public bool Connected => Game is not null;
@@ -90,13 +97,15 @@ public sealed class Trainer : IDisposable
 
     internal void Connect(IMemory memory, ulong dll, ulong engine, ulong? realClock = null)
     {
-        var game = new Game(memory, dll);
+        var game = new Game(memory, dll, engine);
         (locks, patches, cave, inhibitors) = (new LockSet(game), new PatchSet(game), new Cave(game, engine, realClock), new Inhibitors(game));
         dayLength = new DayLength(game);
         Game = game;
         // The game's text is only read when a name is first needed.
-        Pack = new Pack(game, new Language(() => Language.ArchiveFor((memory as GameProcess)?.ModulePath(Layout.GameDll))));
+        var language = new Language(() => Language.ArchiveFor((memory as GameProcess)?.ModulePath(Layout.GameDll)));
+        Pack = new Pack(game, language);
         Owned = new Owned(game, Pack);
+        Places = new Places(() => Places.ArchiveFor((memory as GameProcess)?.ModulePath(Layout.GameDll)), language.DisplayName);
         removal = new Removal(Owned, cave);
         UpdateReady();
     }
@@ -120,6 +129,8 @@ public sealed class Trainer : IDisposable
     {
         process?.Dispose();
         (process, Game, Pack, Owned, Ready, landing, saved, frozenTime, giving, removal) = (null, null, null, null, false, null, null, null, null, null);
+        Places = null;
+        Finder.Stop();
         on.Clear();
         items = [];
         Status = status;
@@ -373,6 +384,14 @@ public sealed class Trainer : IDisposable
         Land(Landing.Placed(here, w.X, Math.Max(w.Y, Landing.Position(here).Y) + 15, w.Z), 800, -200);
     }
 
+    /// <summary>Goes to a place to find. It can be indoors, so only look for the floor right below it.</summary>
+    internal void ToPlace(Place place)
+    {
+        RequireReady();
+        if (Finder.Map != place.Map) throw new TrainerException($"Go to {Places.MapName(place.Map)} first.");
+        Land(Landing.Placed(Here(), place.X, place.Y + 1, place.Z), place.Y + 1.5f, place.Y - 10);
+    }
+
     private void Land(byte[] hold, float top, float bottom)
     {
         var origin = landing?.Origin ?? Here();
@@ -413,6 +432,7 @@ public sealed class Trainer : IDisposable
         if (++tick % SlowTicks != 0) return;
         UpdateReady();
         if (!Ready) { items = []; return; }
+        Finder.Tick();
         locks.Apply();
         if (IsOn("inhibitors")) inhibitors.Apply();
         if (IsOn("dayspeed")) dayLength.Apply(Settings["dayspeed"]);
