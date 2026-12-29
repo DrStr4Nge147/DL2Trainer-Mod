@@ -7,7 +7,8 @@ namespace DL2Trainer.Core;
 /// <param name="Id">The game's own id, or the file name of a quest. A collectible that can be in one of two places has two entries with the same id.</param>
 /// <param name="Set">The list it belongs to, one of <see cref="Places.Sets"/>.</param>
 /// <param name="Map">The map it is on, as the game names it.</param>
-public sealed record Place(string Id, string Set, string Title, string Map, float X, float Y, float Z);
+/// <param name="Step">For the next step of a quest, the id of that step in the story. 0 for everything else.</param>
+public sealed record Place(string Id, string Set, string Title, string Map, float X, float Y, float Z, ulong Step = 0);
 
 /// <summary>
 /// Where things are. The inhibitors come from the location file in the game's own archive, which is read on first use:
@@ -20,7 +21,6 @@ public sealed class Places
     public const string Inhibitors = "Inhibitors", Postcards = "Postcards", Tapes = "Tapes", Notes = "Notes", MainQuests = "Main quests", SideQuests = "Side quests", Plus = "New Game+";
     /// <summary>The lists, in the order in which they are shown. The last one holds the inhibitors that are only there in New Game+.</summary>
     public static IReadOnlyList<string> Sets { get; } = [Inhibitors, Postcards, Tapes, Notes, MainQuests, SideQuests, Plus];
-    /// <summary>The game does not say which quests are finished, so these lists never get shorter.</summary>
     public static bool HasQuests(string set) => set is MainQuests or SideQuests;
     /// <summary>What the ids of all collectibles start with.</summary>
     public const string Prefix = "Collectable_";
@@ -33,19 +33,23 @@ public sealed class Places
     {
         ["OW"] = "Open world", ["GRE_Q"] = "GRE quarantine", ["MS"] = "Metro station", ["AD"] = "Airdrop", ["Plus"] = Plus,
     };
-    private static readonly Dictionary<string, string> TableKinds = new() { ["Postcard"] = Postcards, ["Tape"] = Tapes, ["Note"] = Notes, ["Main quest"] = MainQuests, ["Side quest"] = SideQuests };
+    internal static readonly Dictionary<string, string> TableKinds = new() { ["Postcard"] = Postcards, ["Tape"] = Tapes, ["Note"] = Notes, ["Main quest"] = MainQuests, ["Side quest"] = SideQuests };
 
     private readonly Lazy<IReadOnlyList<Place>> all;
+    private readonly Lazy<IReadOnlyDictionary<string, Quest>> quests;
 
     /// <param name="archive">The archive with the location file.</param>
     /// <param name="text">Display name for a text key, or empty.</param>
-    internal Places(Func<string?> archive, Func<string, string> text) => all = new(() => [.. Read(archive()), .. Table(Embedded(), text)]);
+    internal Places(Func<string?> archive, Func<string, string> text) => (all, quests) = (new(() => [.. Read(archive()), .. Table(Embedded("places.tsv"), text)]), new(() => Quest.Table(Embedded("quests.tsv"), text)));
 
     /// <summary>How to call a map in a sentence.</summary>
     public static string MapName(string map) => map == Opera ? "Carnage Hall (Bloody Ties)" : "the city";
 
     /// <summary>Without the inhibitors if the archive cannot be read.</summary>
     public IReadOnlyList<Place> All => all.Value;
+
+    /// <summary>What tells how far each quest is, by the id of the quest.</summary>
+    internal IReadOnlyDictionary<string, Quest> Quests => quests.Value;
 
     /// <summary>The archive belonging to a game DLL: four folders up from it, or null.</summary>
     public static string? ArchiveFor(string? gameDll)
@@ -71,9 +75,9 @@ public sealed class Places
         catch (Exception) { return []; }
     }
 
-    private static string Embedded()
+    private static string Embedded(string name)
     {
-        using var reader = new StreamReader(typeof(Places).Assembly.GetManifestResourceStream("places.tsv")!);
+        using var reader = new StreamReader(typeof(Places).Assembly.GetManifestResourceStream(name)!);
         return reader.ReadToEnd();
     }
 

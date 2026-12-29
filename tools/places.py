@@ -142,8 +142,13 @@ def collectibles(game):
 STEPS = {"SetQuestGiver": "m_QuestGiver", "Dialogue": "m_DialogEntity", "Use": "m_Entities", "GoTo": "m_Entity", "ShowIndicator": "m_Entity",
          "PointOfInterest": "m_Entity", "TakeItem": "m_Entities", "Kill": "m_Entities"}
 # Never where a quest starts: calls and voices that come to the player, and leftovers of the developers.
-NOWHERE = re.compile(r"voicemail|/vm_|radio.*gpl|test_fake_starter|benchmark")
-Quest = collections.namedtuple("Quest", "id file kind giver steps")
+PASSIVE = ("Trail", "Show", "Hide", "Enable", "Disable", "ShowArea", "HideArea", "CancelDialogue")
+NOWHERE = re.compile(r"voicemail|/vm_|radio.*gpl|test_fake_starter|benchmark|_agenda")
+# What else names the person or place of a step that the game marks on the map.
+PATHS = ("m_QuestGiver", "m_DialogEntity", "m_Entities", "m_Entity", "m_Npc", "m_NPC", "m_LocationEntity", "m_QuestArea")
+Quest = collections.namedtuple("Quest", "id file kind giver steps node goals objectives")
+# One step while it is active: marked if the game shows it on the map, and the objective it names, if any.
+Goal = collections.namedtuple("Goal", "node marked objective path take")
 
 def fields(b, i, end):
     found = {}
@@ -203,6 +208,26 @@ def quests(game):
             if objects[n][0] == "Actions::Group" and n != group: waiting.append(collections.deque(starts(n)))
         return found
 
+    def inside(group):
+        for n in links(objects[group][1], "m_Nodes"):
+            if n not in objects: continue
+            logic = objects.get(link(objects[n][1], "m_Logic"))
+            if logic: yield link(objects[n][1], "m_Uid"), logic[0].split("::")[-1][:-5], logic[1]
+            if objects[n][0] == "Actions::Group": yield from inside(n)
+    def progress(group):
+        """What tells how far a quest is: its possible next steps, and for each objective the steps that start and complete it."""
+        goals, objectives = [], collections.defaultdict(lambda: ([], []))
+        for node, name, step in inside(group):
+            if name in ("StartObjective", "CompleteObjective"): objectives[link(step, "m_ObjectiveId")][name == "CompleteObjective"].append(node)
+            path = next((p for p in (word(step, k).split(";")[0] for k in PATHS) if p), "")
+            if path.split("/")[0] not in MAPS or NOWHERE.search(path) or name in PASSIVE: continue
+            told = objects.get(link(step, "m_ObjectiveDataPtr"), ("", {}))[1]
+            objective = word(told, "objective") if word(told, "objective").isdigit() else ""
+            # Something to take is always worth showing: the game does not tie all of them to their objective.
+            marked = bool(name == "TakeItem" or objective or link(step, "m_IndicatorParametersPtr"))
+            if marked or name in ("Dialogue", "Use", "TakeItem", "GoTo") and not path.endswith("_gpl"): goals.append(Goal(node, marked, objective, path, name == "TakeItem"))
+        return goals, dict(objectives)
+
     kinds = {}
     with zipfile.ZipFile(os.path.join(game, "ph", "source/data0.pak")) as z:
         for n in z.namelist():
@@ -221,7 +246,8 @@ def quests(game):
                 if path.split("/")[0] in MAPS and not NOWHERE.search(path): places.append((name, path))
             giver = named.get(code) or next((p for n, p in places if n == "SetQuestGiver"), "")
             # A quest can have a version for each side. Each has its own file and can start elsewhere.
-            found[code, word(objects[g][1], "m_FileName")[:-6]] = Quest(code, word(objects[g][1], "m_FileName")[:-6], kinds.get(code, ""), giver, tuple(p for _, p in places))
+            found[code, word(objects[g][1], "m_FileName")[:-6]] = Quest(code, word(objects[g][1], "m_FileName")[:-6], kinds.get(code, ""), giver, tuple(p for _, p in places),
+                link(objects[g][1], "m_Uid"), *progress(g))
     return list(found.values())
 
 def texts(game):
@@ -272,12 +298,13 @@ def main(game):
     items, known, words, rows = collectibles(game), inhibitors(game), texts(game), []
     # What the player never sees as a quest has no description.
     story = [q for q in quests(game) if q.kind in KIND and not HIDDEN.match(q.file) and f"obj_{q.id}_descr" in words and "_" not in words.get(f"obj_{q.id}_text", "_")]
-    goals = {q: list(dict.fromkeys([q.giver] * bool(q.giver) + list(q.steps)))[:TRIES] for q in story}
+    starts = {q.file: list(dict.fromkeys([q.giver] * bool(q.giver) + list(q.steps)))[:TRIES] for q in story}
+    wanted = {p for g in starts.values() for p in g} | {g.path for q in story for g in q.goals}
     spots = collections.defaultdict(set)
     for root, archives in MAPS.items():
-        paths = {p: p.split("/")[1:] for g in goals.values() for p in g if p.startswith(root + "/")}
+        paths = {p: p.split("/")[1:] for p in wanted if p.startswith(root + "/")}
         ends = collections.defaultdict(list)
-        for p, parts in paths.items(): ends[parts[-1]].append((p, parts[0].lstrip("^")))
+        for p, parts in paths.items(): ends[parts[-1]].append((p, [part.lstrip("^").lower() for part in parts]))
         things, check = collections.defaultdict(set), {}
         for path, e, at in walk(game, archives, root, {n.encode() for n in ends}):
             for code in {e.name, *(v for v in e.fields.values() if isinstance(v, str))}:
@@ -285,8 +312,9 @@ def main(game):
                 if code in known and "inhibitor" in e.prefab: check[code] = math.dist(at, known[code])
                 if code in items and e.prefab == "collectableobject": things[code].add(tuple(round(v, 1) for v in at))
             if e.name:
-                for p, top in ends.get(path[-1], ()):
-                    if top in path: spots[p].add(tuple(round(v, 1) for v in at))
+                for p, parts in ends.get(path[-1], ()):
+                    names = iter([n.lower() for n in path])  # The story does not always write them the same way.
+                    if all(part in names for part in parts): spots[p].add(tuple(round(v, 1) for v in at))
         if root == "city" and (len(check) < 80 or max(check.values()) > 1): sys.exit(f"the positions do not agree: {len(check)}, {max(check.values())}")
         for code, found in things.items():
             # The Bloody Ties map also holds a leftover copy of something from the city.
@@ -295,7 +323,8 @@ def main(game):
             for i, at in enumerate(found, 1):
                 rows.append((root, items[code][0], code, items[code][1] + (f" (place {i} of {len(found)})" if len(found) > 1 else ""), at))
         print(root, "inhibitors agreeing:", len(check))
-    for q, paths in goals.items():
+    for q in story:
+        paths = starts[q.file]
         path = next((p for p in paths if len(apart(sorted(spots[p]))) == 1), None)
         if path is None: print("no single starting place:", q.kind, q.file, "|", words[f"obj_{q.id}_text"], "|", paths[:2]); continue
         note = title(path) if path == q.giver else "quest board" if "/ASQ_" in path else ""
@@ -303,9 +332,28 @@ def main(game):
         if note and note.split(", ")[0].lower() in words[f"obj_{q.id}_text"].lower(): note = ", ".join(note.split(", ")[1:])
         rows.append((path.split("/")[0], KIND[q.kind], q.file, f"&obj_{q.id}_text&" + (f" ({note})" if note else ""), min(spots[path])))
     print(dict(collections.Counter((r[0], r[1]) for r in rows)))
-    target = os.path.join(os.path.dirname(__file__), "..", "src", "DL2Trainer.Core", "places.tsv")
-    with open(target, "w", encoding="utf-8", newline="\n") as f:
-        for r in sorted(rows, key=lambda r: r[:3]): f.write("\t".join([*r[:4], *(f"{v:.1f}" for v in r[4])]) + "\n")
+    write("places.tsv", ([*r[:4], *(f"{v:.1f}" for v in r[4])] for r in sorted(rows, key=lambda r: r[:3])))
+    write("quests.tsv", progress_rows(story, words, spots))
+
+def progress_rows(story, words, spots):
+    """Lines that start with quest, objective or step; the last two belong to the quest above them."""
+    count = collections.Counter()
+    for q in sorted(story, key=lambda q: q.file):
+        yield ["quest", q.file, KIND[q.kind], str(q.node), f"obj_{q.id}_text"]
+        for code, (begin, end) in q.objectives.items():
+            if begin: yield ["objective", ";".join(map(str, begin)), ";".join(map(str, end)), f"obj_{code}_text"]
+        same = collections.Counter((g.marked, g.objective) for g in q.goals if g.objective)
+        for g in q.goals:
+            found = apart(sorted(spots[g.path])); count[len(found) == 1] += 1
+            if len(found) != 1: continue
+            # Steps for the same objective are told apart by the game's name for the thing.
+            name = re.sub(r"[_ ]+|(?<=[a-z])(?=[A-Z])", " ", re.sub("^QO_", "", g.path.split("/")[-1])) if same[g.marked, g.objective] > 1 or g.take else ""
+            yield ["step", str(g.node), "marked" if g.marked else "", f"obj_{g.objective}_text" if g.objective else "", name, g.path.split("/")[0], *(f"{v:.1f}" for v in found[0])]
+    print("steps with and without a single place:", count[True], count[False])
+
+def write(name, rows):
+    with open(os.path.join(os.path.dirname(__file__), "..", "src", "DL2Trainer.Core", name), "w", encoding="utf-8", newline="\n") as f:
+        for r in rows: f.write("\t".join(r) + "\n")
 
 
 if __name__ == "__main__":

@@ -41,6 +41,10 @@ public static class Layout
     public const ulong View = 0x29C7D10;
     /// <summary>The list of the collectibles and blueprints the player has, and the path of the loaded map in the level.</summary>
     public const ulong Collectibles = 0x48, CollectiblesType = 0x2808AE0, MapPath = 0x88;
+    /// <summary>The way from the core to the graph of the story, and in the graph the list of its steps, sorted by id.</summary>
+    public const ulong StoryManager = 0x9A8, Campaign = 0x1E8, StoryGraph = 0x38, StoryGraphType = 0x2AF3D80, StorySteps = 0x18;
+    /// <summary>Offset in a step of its state, and of its id.</summary>
+    public const int StepState = 0x22, StepId = 0x08;
     /// <summary>Key of the tree node that holds the item catalog.</summary>
     public const int CatalogKey = -2;
     /// <summary>Offset in the day cycle of the time, where 0 to 1 is one day.</summary>
@@ -105,6 +109,16 @@ public sealed class Game(IMemory memory, ulong dll, ulong engine = 0)
         var scene = node != 0 ? Memory.U64(node + 0x20) : 0;
         var list = scene != 0 ? Memory.U64(scene + 0x58) : 0;
         return list != 0 && Memory.U32(node + 0x28) is { } index ? list + (index & 0xFFF) * 0x30 : 0;
+    }
+
+    /// <summary>Address and number of the entries of the list of story steps, each an id and a pointer, or 0.</summary>
+    public (ulong Items, int Count) StorySteps()
+    {
+        ulong Next(ulong from, ulong offset) => from != 0 ? Memory.U64(from + offset) & MemoryExtensions.PointerMask : 0;
+        var graph = Next(Next(Next(Memory.U64(Dll + Layout.Core), Layout.StoryManager), Layout.Campaign), Layout.StoryGraph);
+        if (!Is(graph, Layout.StoryGraphType)) return (0, 0);
+        var count = Memory.U32(graph + Layout.StorySteps + 8) ?? 0;
+        return count is > 0 and <= 200000 ? (Next(graph, Layout.StorySteps), (int)count) : (0, 0);
     }
 
     private ulong Level()

@@ -9,6 +9,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Native\cave.bin" LogicalName="cave.bin" />
     <EmbeddedResource Include="places.tsv" LogicalName="places.tsv" />
+    <EmbeddedResource Include="quests.tsv" LogicalName="quests.tsv" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DL2Trainer.Tests" />

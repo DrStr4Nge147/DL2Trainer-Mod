@@ -119,6 +119,14 @@ internal static class LiveCheck
         {
             var left = trainer.Finder.Left(set, map, collected);
             Console.WriteLine($"{set}: {left.Count} left of {places.Count(x => x.Set == set && x.Map == map)}");
+            if (Places.HasQuests(set))
+                foreach (var m in new[] { Places.City, Places.Opera })
+                {
+                    watch.Restart();
+                    var quests = trainer.Finder.Left(set, m, collected);
+                    Console.WriteLine($"  {m}: progress known: {trainer.Finder.KnowsQuests}, {trainer.Finder.FinishedQuests(set, m)} finished, {watch.ElapsedMilliseconds} ms, started:");
+                    foreach (var x in quests.Where(x => x.Step != 0 || x.Title.Contains("started,"))) Console.WriteLine($"    {x.Title} [{x.Id}]");
+                }
             foreach (var x in left.Take(6)) Console.WriteLine($"  {x.Title} [{x.Id}] {(trainer.Finder.Map is null ? null : trainer.Finder.To(x))}");
         }
     }

@@ -66,6 +66,9 @@ internal static class FinderTests
         // The title comes from the game, so without its texts the file name is shown.
         var titled = new Places(() => null, k => k == "obj_7106479247487228963_text" ? "Backstory" : "").All;
         Check("quest by its title", titled.Single(p => p.Title.StartsWith("Backstory")) is { Title: "Backstory (Rune)", Map: "dlc_opera", Set: Places.SideQuests, Id: "dlc1_mq_rune" });
+        var quests = new Places(() => null, NoText).Quests;
+        Check("every start belongs to a quest", table.Where(p => Places.HasQuests(p.Set)).All(p => quests.TryGetValue(p.Id, out var q) && q.Set == p.Set) && quests.Values.All(q => q.Node != 0 && q.Goals.All(g => g.Map is "city" or "dlc_opera" && float.IsFinite(g.X + g.Y + g.Z))));
+        Check("unknown line refused", Throws(() => Quest.Table("other\tx\n", NoText)));
         var named = Places.Table("city\tNote\tCollectable_ITEM_a_b\t&K_N&\t1.5\t-2\t3\r\ncity\tTape\tCollectable_Tape_c\t&None&  (place 1 of 2)\t1\t2\t3\ncity\tSide quest\tthe_quest\t&None& (Hilda)\t1\t2\t3\n", k => k == "K_N" ? "A letter " : "").ToList();
         Check("names", named.Select(p => p.Title).SequenceEqual(["A letter", "Tape c  (place 1 of 2)", "the quest (Hilda)"]) && named[0] is { X: 1.5f, Y: -2, Z: 3 }, string.Join('|', named.Select(p => p.Title)));
 
@@ -132,7 +135,7 @@ internal static class FinderTests
         Check("main quests of the DLC", page.Results.Count == 3 && page.CountText == "3 listed", page.CountText);
         page.Open(Set(Places.SideQuests));
         page.Toggle();
-        Check("arrow to a side quest of the DLC", trainer.Finder.Point() is not null && page.CountText == "16 listed" && page.Note.Contains("finished"), page.CountText);
+        Check("arrow to a side quest of the DLC", trainer.Finder.Point() is not null && page.CountText == "16 listed" && page.Note.Contains("does not say"), page.CountText);
         game.SetMap("ph/source/data/maps/city/city.city");
         Check("no arrow on the other map", trainer.Finder.Point() is null);
         page.Watch();
@@ -195,6 +198,63 @@ internal static class FinderTests
         FakeGame.Ground = null;
 
         page.Toggle();
+        page.Stop();
+
+        // ---- How far the quests are: Backstory, with one of its four posters taken ----
+        const ulong quest = 7106479247706024140, begin = 7106488750956745285, end = 7106489714591474894, lastBegin = 7106490900431710501, lastEnd = 7106491196850877820,
+            backstage = 7106858028354955555, garden = 7106858059973312592, hall = 7106858071946245650, entrance = 7106490290009101650, talk = 7106490878301042451;
+        game.SetMap("ph/source/data/maps/dlc_opera/dlc_opera.city");
+        game.Stand(0, 100, -180, 1, 0);
+        page.Open(Set(Places.SideQuests));
+        Check("story not readable: all quests at their start", !trainer.Finder.KnowsQuests && page.CountText == "16 listed" && page.Note.StartsWith("The game does not say"), page.CountText);
+        game.SetStory((quest, 1), (begin, 0), (end, 0), (lastBegin, 0), (lastEnd, 0), (backstage, 0), (garden, 0), (hall, 0), (entrance, 1), (talk, 0));
+        IEnumerable<PlaceView> Rune() => page.Results.Where(r => r.Place.Id == "dlc1_mq_rune");
+        page.Refresh();
+        Check("not started: at the start, even with an active step", trainer.Finder.KnowsQuests && Rune().Single() is { Title: "dlc1 mq rune (Rune)", Place.Step: 0 } && page.CountText == "16 left, 0 finished", page.CountText);
+        page.Selected = Rune().Single();
+        page.Toggle();
+        said.Clear();
+        Ticks(40);
+        Check("waits for the start", trainer.Finder.Target is { Step: 0 } && said.Count == 0);
+        foreach (var (id, state) in new[] { (begin, (byte)2), (entrance, (byte)2), (backstage, (byte)1), (garden, (byte)1), (hall, (byte)1) }) game.SetStep(id, state);
+        page.Refresh();
+        Check("started: its next steps come first", page.Results.Take(3).Select(r => r.Place.Step).SequenceEqual([backstage, garden, hall]) && Rune().Count() == 3 && page.CountText == "16 left, 0 finished", string.Join(", ", page.Results.Take(4).Select(r => r.Title)));
+        Ticks(25);
+        Check("arrow goes on from the start to the nearest step", trainer.Finder.Target?.Step == backstage && said.Count == 1 && said[0].StartsWith("Next: "), string.Join('|', said));
+        game.SetStep(backstage, 2);
+        Ticks(25);
+        Check("taken: on to the next one", trainer.Finder.Target?.Step == garden && page.Results.Count(r => r.Place.Id == "dlc1_mq_rune") == 2, trainer.Finder.Target);
+        game.SetStep(garden, 2); game.SetStep(hall, 2);
+        Ticks(20);
+        Check("between two steps the arrow stays", trainer.Finder.Target?.Step == garden);
+        foreach (var (id, state) in new[] { (end, (byte)2), (lastBegin, (byte)2), (talk, (byte)1) }) game.SetStep(id, state);
+        Ticks(25);
+        Check("last step", trainer.Finder.Target?.Step == talk);
+        game.SetStep(talk, 2);
+        Ticks(300);
+        Check("no next step for long: the arrow goes away", trainer.Finder.Target is null && said[^1].Contains("no known place"), said[^1]);
+        page.Refresh();
+        Check("started without a known place", Rune().Single().Title.Contains("started, next place not known"), Rune().First().Title);
+        page.Selected = Rune().Single();
+        page.Toggle();
+        game.SetStep(quest, 2);
+        Ticks(25);
+        Check("finished: left out", trainer.Finder.Target is null && said[^1] == "dlc1 mq rune finished." && !Rune().Any() && page.CountText == "15 left, 1 finished", page.CountText);
+        game.SetStep(quest, 3);
+        page.Refresh();
+        Check("skipped counts as over", !Rune().Any());
+        game.SetStory((quest, 1), (begin, 2), (end, 0), (entrance, 1), (backstage, 1), (garden, 1), (hall, 1));
+        page.Refresh();
+        Check("all four posters, each with its name", Rune().Count() == 4 && Rune().Any(r => r.Title.Contains(": Entrance note (")), string.Join(", ", Rune().Select(r => r.Title)));
+        // Loading a save makes the story anew.
+        game.SetStory((quest, 1), (begin, 2), (garden, 1));
+        page.Refresh();
+        Check("other save", Rune().Single().Place.Step == garden);
+        game.SetStep(quest, 9);
+        page.Refresh();
+        Check("unknown state: listed at the start", Rune().Single().Place.Step == 0);
+        page.Toggle();
+
         trainer.Dispose();
         menu.Refresh();
         Check("closed", trainer.Finder.Target is null && !page.Loaded && page.Results.Count == 0);

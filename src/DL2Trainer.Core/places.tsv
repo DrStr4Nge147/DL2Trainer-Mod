@@ -272,7 +272,7 @@ city	Side quest	exemplarygrandson	&obj_6925396704183425285_text& (Old Lady)	1609
 city	Side quest	feather_my_neck	&obj_6883779639457339485_text& (Singer)	1961.8	62.0	799.8
 city	Side quest	firearms	&obj_7312789272035111253_text&	1180.1	30.5	-135.8
 city	Side quest	fish-monk	&obj_6995471754616714760_text& (Stavros, Survivors)	1867.4	62.0	1176.3
-city	Side quest	follow_the_white_rabbit	&obj_7315397382196835521_text&	1577.9	22.9	332.6
+city	Side quest	follow_the_white_rabbit	&obj_7315397382196835521_text&	1577.9	21.9	332.6
 city	Side quest	foster_family	&obj_6925354119165574144_text& (Hugh)	877.0	12.9	100.7
 city	Side quest	goat	&obj_6995837647142301409_text& (Survivors)	969.3	25.7	-606.1
 city	Side quest	good_samaritan	&obj_6903897035154601886_text&	1935.0	51.2	1109.5
@@ -362,7 +362,7 @@ city	Side quest	undyingaffection	&obj_6942107390922292546_text& (Charlotte)	1316
 city	Side quest	volkan_bundle_part04	&obj_7626383599261754617_text&	800.5	4.1	-135.2
 city	Side quest	wallofvalor	&obj_6535735752975639079_text& (Leon's Wife, PK ship)	755.0	8.9	231.6
 city	Side quest	wolf_bundle_part03	&obj_7574800364165412717_text&	1181.4	33.3	-146.2
-city	Side quest	wolf_bundle_part04	&obj_7574800462289275883_text&	1358.4	58.3	139.5
+city	Side quest	wolf_bundle_part04	&obj_7574800462289275883_text&	1181.4	33.5	-146.2
 city	Side quest	zombie_boss_r02_01	&obj_6880910821422624761_text&	473.3	-7.6	-689.1
 city	Side quest	zombie_boss_r02_02	&obj_6880910821422624761_text&	971.6	3.1	-439.6
 city	Side quest	zombie_boss_r02_04	&obj_6880910821422624761_text&	1296.0	14.7	-389.4

@@ -21,6 +21,30 @@ internal sealed unsafe partial class FakeGame
         At<ulong>(box + Layout.Collectibles) = list;
     }
 
+    private readonly Dictionary<ulong, ulong> storySteps = [];
+
+    /// <summary>Makes the graph of the story anew, with these steps.</summary>
+    public void SetStory(params (ulong Id, byte State)[] steps)
+    {
+        storySteps.Clear();
+        var (manager, campaign, graph, list) = (New(0xA00), New(0x40), New(0x40), New(steps.Length * 16));
+        At<ulong>(At<ulong>(Dll + Layout.Core) + Layout.StoryManager) = manager;
+        At<ulong>(manager + Layout.Campaign) = campaign;
+        At<ulong>(campaign + Layout.StoryGraph) = graph;
+        At<ulong>(graph) = Dll + Layout.StoryGraphType;
+        At<ulong>(graph + Layout.StorySteps) = list | 0x9EUL << 48; At<uint>(graph + Layout.StorySteps + 8) = (uint)steps.Length;
+        for (var i = 0; i < steps.Length; i++)
+        {
+            var step = New(0x40);
+            At<ulong>(step + Layout.StepId) = steps[i].Id;
+            At<ulong>(list + (ulong)i * 16) = steps[i].Id; At<ulong>(list + (ulong)i * 16 + 8) = step;
+            storySteps[steps[i].Id] = step;
+            SetStep(steps[i].Id, steps[i].State);
+        }
+    }
+
+    public void SetStep(ulong id, byte state) => At<byte>(storySteps[id] + Layout.StepState) = state;
+
     public void SetMap(string path)
     {
         var level = At<ulong>(At<ulong>(At<ulong>(Dll + Layout.Core) + 0x140) + 0x1440);

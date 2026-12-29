@@ -133,7 +133,9 @@ public sealed class FinderMenu : Observable
         Note = !known ? ""
             : !OnMap ? "These are in the city of Villedor. Go there to see distances and the arrow."
             : Total == 0 ? $"There are none in {Places.MapName(map)}."
-            : Places.HasQuests(open.Name) ? "These are the places where quests start, also of those you have finished or not unlocked yet. Survivors or Peacekeepers: only there if they hold that place."
+            : Places.HasQuests(open.Name) ? trainer.Finder.KnowsQuests
+                ? "Quests you have started are first, at their next step. The others are where they start, which may not be unlocked yet."
+                : "The game does not say how far your quests are, so all of them are listed where they start."
             : collected is null ? "The game does not say what you have already collected, so all of them are listed."
             : open.Name == Places.Plus ? "These are only there in New Game+."
             : "";
@@ -167,7 +169,8 @@ public sealed class FinderMenu : Observable
         Results = [.. all.Where(v => words.All(w => $"{v.Title} {v.Place.Id}".Contains(w, StringComparison.OrdinalIgnoreCase)))];
         var total = Total;
         CountText = Results.Count == 0 && all.Count > 0 ? "No matches"
-            : all.Count == 0 && Loaded ? total == 0 ? "None on this map" : "All collected"
+            : all.Count == 0 && Loaded ? total == 0 ? "None on this map" : Places.HasQuests(open.Name) ? "All finished" : "All collected"
+            : Places.HasQuests(open.Name) && trainer.Finder.KnowsQuests ? $"{Count(Results.Select(v => v.Place))} left, {trainer.Finder.FinishedQuests(open.Name, map)} finished"
             : collected is null || Places.HasQuests(open.Name) ? $"{Results.Count} listed" : $"{Count(Results.Select(v => v.Place))} left, {total - Count(all.Select(v => v.Place))} of {total} collected";
         Choose(Results.FirstOrDefault(v => v.Place == keep) ?? Results.FirstOrDefault());
         // The list drops its selection when its entries are replaced, also when the place stays the same.
