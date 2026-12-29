@@ -23,6 +23,9 @@ public sealed class PatchSet(Game game)
         ["safe"] = P(0xA0229E, "0F B6 83 57 01 00 00 84 C0 75 08 8B 8B 58 01 00 00 EB 05",
             "48 8B 83 20 01 00 00 83 B8 D4 00 00 00 02 0F 94 C0 EB B1"),
         ["finisher"] = P(0xAB24C1, "0F 94 C0 48 83 C4 20 5B", "B0 01 90"),
+        // A shot no longer takes its round from the magazine, only from the total, which includes the loaded rounds.
+        // Once the total is below what is loaded, the game itself lowers the magazine to it, so the last rounds still run out.
+        ["magazine"] = P(0x15E826C, "FF CA 48 8D 48 10 E8 39 75 41 00", "66 90"),
         ["chase"] = P(0xAB2D70, "40 53 48 83 EC 30 80 79 14 00 48 8B D9", "32 C0 C3"),
         ["skillCost"] = P(0x141CF45, "0F BF 41 16 C3", "31 C0 C3"),
         ["upgradeMenu"] = P(0x16A3763, "42 8B 44 C1 08", "31 C0 90 90 90"),

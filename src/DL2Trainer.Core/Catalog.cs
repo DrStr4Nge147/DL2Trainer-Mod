@@ -91,6 +91,7 @@ public static class Catalog
             B(0x2110), B(0x2168), B(0x21C0), B(0x2248), B(0x2258), B(0x9FF0), F(0xD688, 1), F(0xD6B8, 1), F(0xD6D0, 1)) with { Hotkey = "Alt+Num 1" };
         yield return Vars("throwables", combat, "Infinite throwables", F(0xD6E8, 1));
         yield return Vars("reload", combat, "Instant reload", F(0x20F8, 0.05f), F(0x2150, 0.05f), F(0x21A8, 0.05f), F(0x2230, 0.05f)) with { Hotkey = "Alt+Num 2" };
+        yield return Code("noreload", combat, "No reload", "magazine") with { Hint = "Shots use up your ammo, but the magazine stays loaded until it runs out" };
         yield return Vars("accuracy", combat, "Super accuracy",
             F(0x20C8, 0.01f), F(0x2120, 0.01f), F(0x2178, 0.01f), F(0x2200, 0.01f), F(0x21D0, 0.01f), F(0x21E8, 0.01f), F(0xD00, 0.01f), F(0xAC0, 0.01f),
             F(0xF0, 0), F(0xC0, 0), F(0x138, 0), F(0x7A68, 0)) with { Hotkey = "Alt+Num 3" };
