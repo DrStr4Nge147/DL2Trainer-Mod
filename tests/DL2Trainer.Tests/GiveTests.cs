@@ -116,12 +116,12 @@ internal static class GiveTests
         Give("Medkit", 250);
         FakeGame.Room = 2;
         Play();
-        Check("partly full", said.SequenceEqual([("Your backpack is full. 200 of 250 Medkit added.", true)]) && Balanced() && FakeGame.Inits == 3, said[0].Text);
+        Check("partly full", said.SequenceEqual([("Only 200 of 250 Medkit added. Your backpack may be full, or this fight or mission may not allow new items.", true)]) && Balanced() && FakeGame.Inits == 3, said[0].Text);
 
         Give("Rifle", 2);
         FakeGame.Room = 0;
         Play();
-        Check("full", said.SequenceEqual([("Your backpack is full.", true)]) && Balanced() && FakeGame.Inits == 1);
+        Check("full", said.SequenceEqual([("The game did not accept the item. Your backpack may be full, or this fight or mission may not allow new items.", true)]) && Balanced() && FakeGame.Inits == 1);
 
         foreach (var (name, fill, invalid) in new[] { ("fill", true, false), ("check", false, true) })
         {

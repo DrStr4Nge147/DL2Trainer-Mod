@@ -232,6 +232,9 @@ public sealed class Trainer : IDisposable
         cave.CancelGive();
     }
 
+    /// <summary>The game only reports that nothing was added, not why.</summary>
+    private const string NotAccepted = "Your backpack may be full, or this fight or mission may not allow new items.";
+
     private void WatchGive()
     {
         if (giving is not { } request) return;
@@ -243,8 +246,8 @@ public sealed class Trainer : IDisposable
             Given?.Invoke(failed switch
             {
                 0 => $"{what} added.",
-                1 when added == 0 => "Your backpack is full.",
-                1 => $"Your backpack is full. {added} of {request.Wanted} {request.Title} added.",
+                1 when added == 0 => $"The game did not accept the item. {NotAccepted}",
+                1 => $"Only {added} of {request.Wanted} {request.Title} added. {NotAccepted}",
                 _ => "The game does not allow this item to be added.",
             }, failed != 0);
         }
