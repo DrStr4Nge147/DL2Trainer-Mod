@@ -9,14 +9,14 @@ internal sealed unsafe partial class FakeGame
     private const int LoadedCategory = 0x17;
 
     // How the game behaves, and what the native code did with it.
-    public static bool FillFails, Invalid;
+    public static bool FillFails, Invalid, Temporary;
     public static int Room, Inits, Frees, Sets, BadCalls;
     public static readonly List<(ulong Definition, int Count)> Added = [];
     private static readonly HashSet<ulong> Descriptions = [];
 
     private void AddItemFunctions()
     {
-        (FillFails, Invalid, Room, Inits, Frees, Sets, BadCalls) = (false, false, int.MaxValue, 0, 0, 0, 0);
+        (FillFails, Invalid, Temporary, Room, Inits, Frees, Sets, BadCalls) = (false, false, false, int.MaxValue, 0, 0, 0, 0);
         Added.Clear();
         Descriptions.Clear();
         Stub(Dll + Layout.DescriptorInit, (delegate* unmanaged<ulong, void>)&OnInit);
@@ -31,8 +31,9 @@ internal sealed unsafe partial class FakeGame
             At<ulong>(Dll + type + 0x818) = (ulong)(delegate* unmanaged<ulong, int>)&OnStack;
             At<ulong>(Dll + type + 0x848) = Dll + (name is "Token" or "Blueprint" ? 0x21A450 : Layout.NamedLookup);
         }
-        var inventory = New(0x70);
+        var inventory = New(0xE8);
         At<ulong>(inventory + 0x68) = (ulong)(delegate* unmanaged<ulong, ulong, uint, uint, ulong, ulong, ulong, ulong>)&OnAdd;
+        At<ulong>(inventory + 0xE0) = (ulong)(delegate* unmanaged<ulong, uint>)&OnUsesTemporary;
         At<ulong>(Player + 0x468) = inventory;
     }
 
@@ -84,10 +85,18 @@ internal sealed unsafe partial class FakeGame
     [UnmanagedCallersOnly]
     private static int OnStack(ulong definition) => At<int>(definition + 0x104);
 
+    // The game answers in the lowest byte only, so the rest is not zero here.
     [UnmanagedCallersOnly]
-    private static ulong OnAdd(ulong inventory, ulong description, uint reason, uint flag, ulong none, ulong backpack, ulong last)
+    private static uint OnUsesTemporary(ulong inventory)
     {
-        if (inventory != currentPlayer + 0x468 || reason != 0 || flag != 0 || (uint)none != 0 || (byte)backpack != 0 || last != 0 || !Descriptions.Contains(description)) BadCalls++;
+        if (inventory != currentPlayer + 0x468) BadCalls++;
+        return 0xABCDEF00 | (Temporary ? 1u : 0u);
+    }
+
+    [UnmanagedCallersOnly]
+    private static ulong OnAdd(ulong inventory, ulong description, uint reason, uint flag, ulong none, ulong place, ulong last)
+    {
+        if (inventory != currentPlayer + 0x468 || reason != 0 || flag != 0 || (uint)none != 0 || (uint)place != (Temporary ? 3u : 0u) || last != 0 || !Descriptions.Contains(description)) BadCalls++;
         if (Room <= 0) return 0;
         Room--;
         Added.Add((At<ulong>(description), At<int>(description + 8)));

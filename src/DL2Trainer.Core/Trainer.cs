@@ -238,13 +238,14 @@ public sealed class Trainer : IDisposable
     private void WatchGive()
     {
         if (giving is not { } request) return;
-        var (state, added, _, failed) = cave.GiveResult();
+        var (state, added, _, failed, temporary) = cave.GiveResult();
         if (state == 2)
         {
             giving = null;
             var what = added > 1 ? $"{added} {request.Title}" : request.Title;
             Given?.Invoke(failed switch
             {
+                0 when temporary => $"{what} added for this fight or mission only.",
                 0 => $"{what} added.",
                 1 when added == 0 => $"The game did not accept the item. {NotAccepted}",
                 1 => $"Only {added} of {request.Wanted} {request.Title} added. {NotAccepted}",

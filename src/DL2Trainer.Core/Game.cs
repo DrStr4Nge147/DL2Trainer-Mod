@@ -15,7 +15,8 @@ public static class Layout
     public const ulong EntityImport = 0x248AD80, RayImport = 0x2486B78, MovePlayer = 0xFF1510, GiveItem = 0xF92950;
     // Functions that build an item description and add it, and the lookup by name that most item classes share.
     public const ulong DescriptorInit = 0x18F1A50, DescriptorFill = 0x197A850, DescriptorValid = 0x1998C80, SetCount = 0x19FF7B0,
-        DescriptorFree = 0x1902690, IsLoadedAmmo = 0xA01780, NamedLookup = 0x9F5AE0;
+        DescriptorFree = 0x1902690, IsLoadedAmmo = 0xA01780, NamedLookup = 0x9F5AE0,
+        UsesTemporaryItems = 0xFC03E0;
     public const ulong ClockImport = 0x24820D0, EngineClockImport = 0x1A13108; // the second is relative to the engine DLL
     // Offsets inside the player, the core object and the definition registry.
     public const ulong Backpack = 0x470, Registry = 0xF88, DefinitionTree = 0x38;

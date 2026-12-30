@@ -123,6 +123,16 @@ internal static class GiveTests
         Play();
         Check("full", said.SequenceEqual([("The game did not accept the item. Your backpack may be full, or this fight or mission may not allow new items.", true)]) && Balanced() && FakeGame.Inits == 1);
 
+        // Some fights put the backpack away. The item then goes to the temporary items.
+        FakeGame.Temporary = true;
+        Give("Medkit", 250);
+        Play();
+        Check("temporary items", said.SequenceEqual([("250 Medkit added for this fight or mission only.", false)]) && FakeGame.Added.Count == 3 && Balanced(), said[0].Text);
+        FakeGame.Temporary = false;
+        Give("Medkit", 1);
+        Play();
+        Check("backpack again", said.SequenceEqual([("Medkit added.", false)]) && Balanced(), said[0].Text);
+
         foreach (var (name, fill, invalid) in new[] { ("fill", true, false), ("check", false, true) })
         {
             (FakeGame.FillFails, FakeGame.Invalid) = (fill, invalid);

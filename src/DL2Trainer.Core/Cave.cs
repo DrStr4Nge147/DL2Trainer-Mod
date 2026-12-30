@@ -17,7 +17,7 @@ public sealed class Cave
     private const int PlayerPtr = 0x00, FnEntity = 0x08, FnMove = 0x10, FnRay = 0x18, RetFrame = 0x20, FnGive = 0x28, RetBought = 0x30,
         FreeSite = 0x38, Levels = 0x40, FnClock = 0x48, Speed = 0x50, LastReal = 0x60, LastShown = 0x68, Magic = 0x78,
         Matrix = 0x80, MoveFlag = 0x148, Ray = 0x160, EntryClock = 0x194,
-        GiveState = 0x198, GiveLeft = 0x19C, GiveAdded = 0x1A0, GiveFailed = 0x1A4, GiveBlueprint = 0x1A8, GiveDefinition = 0x1B0,
+        GiveState = 0x198, GiveLeft = 0x19C, GiveAdded = 0x1A0, GiveFailed = 0x1A4, GiveBlueprint = 0x1A8, GivePlace = 0x1AC, GiveDefinition = 0x1B0,
         FnDescInit = 0x1B8, FnDescFill = 0x1C0, FnDescValid = 0x1C8, FnSetCount = 0x1D0, FnDescFree = 0x1D8, FnLoadedAmmo = 0x1E0,
         FnMenu = 0x1E8, OwnerPtr = 0x1F0, RemovePlayer = 0x1F8, RemoveUntil = 0x228, RemoveType = 0x230, RemoveWhere = 0x238,
         RemoveRequest = 0x244, RemoveCancel = 0x248, RemoveDone = 0x24C, RemoveOutcome = 0x250, RemoveAmount = 0x254;
@@ -57,6 +57,7 @@ public sealed class Cave
         (Layout.SetCount, PatchSet.Hex("48 89 5C 24 08 48 89 6C 24 10 48 89")),
         (Layout.DescriptorFree, PatchSet.Hex("40 53 48 83 EC 20 48 8B D9 E8 52 85")),
         (Layout.IsLoadedAmmo, PatchSet.Hex("83 C1 E9 83 F9 14 77 21 48 63 C1 48")),
+        (Layout.UsesTemporaryItems, PatchSet.Hex("83 B9 D0 31 00 00 FF 75 15 83 B9 B8")),
         (Layout.GiveItem, PatchSet.Hex("48 89 5C 24 08 48 89 74 24 10 48 89")),
     ];
 
@@ -229,17 +230,19 @@ public sealed class Cave
         On(Frame);
         // The state goes last: the game only reads the rest once it says "requested".
         var ok = Memory.Put(at + GiveState, 0u) && Memory.Put(at + GiveLeft, (uint)quantity) && Memory.Put(at + GiveAdded, 0u)
-            && Memory.Put(at + GiveFailed, 0u) && Memory.Put(at + GiveBlueprint, blueprint ? 1u : 0u) && Memory.Put(at + GiveDefinition, definition)
+            && Memory.Put(at + GiveFailed, 0u) && Memory.Put(at + GivePlace, 0u) && Memory.Put(at + GiveBlueprint, blueprint ? 1u : 0u) && Memory.Put(at + GiveDefinition, definition)
             && Memory.Put(at + GiveState, 1u);
         if (!ok) throw new TrainerException("Windows did not allow the game to be changed.");
     }
 
-    /// <summary>State of the last request: 0 none, 1 waiting or adding, 2 finished. Failed is 0, 1 (did not fit) or 2 (refused).</summary>
-    public (uint State, int Added, int Left, uint Failed) GiveResult()
+    /// <summary>State of the last request: 0 none, 1 waiting or adding, 2 finished. Failed is 0, 1 (did not fit) or 2 (refused).
+    /// Temporary is true if the game had put the backpack away and the item went to the temporary items.</summary>
+    public (uint State, int Added, int Left, uint Failed, bool Temporary) GiveResult()
     {
         // The state is read first: once it says "finished", the rest no longer changes.
         var state = Memory.U32(at + GiveState) ?? 0;
-        return (state, (int)(Memory.U32(at + GiveAdded) ?? 0), (int)(Memory.U32(at + GiveLeft) ?? 0), Memory.U32(at + GiveFailed) ?? 0);
+        return (state, (int)(Memory.U32(at + GiveAdded) ?? 0), (int)(Memory.U32(at + GiveLeft) ?? 0), Memory.U32(at + GiveFailed) ?? 0,
+            Memory.U32(at + GivePlace) is > 0);
     }
 
     public void CancelGive()

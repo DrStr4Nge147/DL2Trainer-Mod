@@ -20,7 +20,7 @@ last_real      dq 0          ; 60
 last_shown     dq 0          ; 68
 clock_lock     dd 0          ; 70
                dd 0
-magic          db 'DL2TRNR3' ; 78
+magic          db 'DL2TRNR4' ; 78
 matrix         dq 6 dup(0)   ; 80
 entity         dq 2 dup(0)   ; B0
 none1          dq 8 dup(0)   ; C0
@@ -44,7 +44,7 @@ give_left      dd 0          ; 19C  still to be added
 give_added     dd 0          ; 1A0
 give_failed    dd 0          ; 1A4  0 ok, 1 did not fit, 2 the game refused the item
 give_blueprint dd 0          ; 1A8
-               dd 0
+give_place     dd 0          ; 1AC  where the last one was added: 0 backpack, 3 temporary items
 give_definition dq 0         ; 1B0
 fn_desc_init   dq 0          ; 1B8  builds an empty item description
 fn_desc_fill   dq 0          ; 1C0  fills it from a definition
@@ -193,14 +193,25 @@ give_item:
   lea rcx,[rsp+50h]
   call qword ptr [fn_set_count]
 give_add:
+  ; Some fights put the backpack away and give the player temporary items. The game then adds
+  ; to those instead, so choose the place the way the game does.
   mov rax,[player_ptr]
   mov rcx,[rax]
   add rcx,468h                ; the player's inventory
+  mov rax,[rcx]
+  call qword ptr [rax+0E0h]   ; whether the temporary items are in use
+  neg al
+  sbb eax,eax
+  and eax,3
+  mov [give_place],eax
+  mov [rsp+28h],rax
+  mov rax,[player_ptr]
+  mov rcx,[rax]
+  add rcx,468h
   lea rdx,[rsp+50h]
   xor r8d,r8d
   xor r9d,r9d
   mov qword ptr [rsp+20h],0
-  mov qword ptr [rsp+28h],0   ; backpack
   mov qword ptr [rsp+30h],0
   mov rax,[rcx]
   call qword ptr [rax+68h]
