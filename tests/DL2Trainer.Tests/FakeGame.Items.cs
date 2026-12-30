@@ -9,7 +9,7 @@ internal sealed unsafe partial class FakeGame
     private const int LoadedCategory = 0x17;
 
     // How the game behaves, and what the native code did with it.
-    public static bool FillFails, Invalid, Temporary;
+    public static bool FillFails, Invalid, Temporary, Raised;
     public static int Room, Inits, Frees, Sets, BadCalls;
     public static readonly List<(ulong Definition, int Count)> Added = [];
     private static readonly HashSet<ulong> Descriptions = [];
@@ -97,6 +97,7 @@ internal sealed unsafe partial class FakeGame
     private static ulong OnAdd(ulong inventory, ulong description, uint reason, uint flag, ulong none, ulong place, ulong last)
     {
         if (inventory != currentPlayer + 0x468 || reason != 0 || flag != 0 || (uint)none != 0 || (uint)place != (Temporary ? 3u : 0u) || last != 0 || !Descriptions.Contains(description)) BadCalls++;
+        Raised = Limited.All(l => l != 0 && At<int>(l + 0x48) == 500);
         if (Room <= 0) return 0;
         Room--;
         Added.Add((At<ulong>(description), At<int>(description + 8)));

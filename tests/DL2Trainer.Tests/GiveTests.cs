@@ -123,10 +123,21 @@ internal static class GiveTests
         Play();
         Check("full", said.SequenceEqual([("The game did not accept the item. Your backpack may be full, or this fight or mission may not allow new items.", true)]) && Balanced() && FakeGame.Inits == 1);
 
+        // A full list takes a new stack while the item is added, and has its own limit again afterwards.
+        bool OwnLimits() => FakeGame.Limited.Select(l => FakeGame.At<int>(l + 0x48)).SequenceEqual([36, 37]);
+        foreach (var room in new[] { 1, 0 })
+        {
+            Give("Medkit", 1);
+            (FakeGame.Room, FakeGame.Raised) = (room, false);
+            Play();
+            Check($"limits with room {room}", FakeGame.Raised && OwnLimits() && Balanced());
+        }
+
         // Some fights put the backpack away. The item then goes to the temporary items.
         FakeGame.Temporary = true;
         Give("Medkit", 250);
         Play();
+        Check("other limits stay", !FakeGame.Raised && OwnLimits());
         Check("temporary items", said.SequenceEqual([("250 Medkit added for this fight or mission only.", false)]) && FakeGame.Added.Count == 3 && Balanced(), said[0].Text);
         FakeGame.Temporary = false;
         Give("Medkit", 1);

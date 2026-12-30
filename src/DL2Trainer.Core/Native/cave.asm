@@ -20,7 +20,7 @@ last_real      dq 0          ; 60
 last_shown     dq 0          ; 68
 clock_lock     dd 0          ; 70
                dd 0
-magic          db 'DL2TRNR4' ; 78
+magic          db 'DL2TRNR5' ; 78
 matrix         dq 6 dup(0)   ; 80
 entity         dq 2 dup(0)   ; B0
 none1          dq 8 dup(0)   ; C0
@@ -142,8 +142,9 @@ ray_skip:
   je frame_done
   cmp qword ptr [rax+470h],0
   je frame_done
-  ; 00-37 outgoing arguments, 40 count, 48 result, 50-1DF item description
-  sub rsp,1E0h
+  ; 00-37 outgoing arguments, 40 count, 48 result, 50-1DF item description,
+  ; 1E0 lists with a limit, 1E8-1F3 their limits
+  sub rsp,200h
   cmp dword ptr [give_blueprint],0
   je give_item
   mov rcx,rax
@@ -205,6 +206,35 @@ give_add:
   and eax,3
   mov [give_place],eax
   mov [rsp+28h],rax
+  ; The lists of consumables, throwables and weapons take no new stack once they are full.
+  ; Let them hold as many as the game can count while this one is added.
+  mov ecx,eax
+  mov rax,[player_ptr]
+  mov rax,[rax]
+  mov rax,[rax+rcx*8+470h]
+  xor edx,edx
+  test rax,rax
+  je limits_known
+  mov rdx,[rax+58h]
+limits_known:
+  mov [rsp+1E0h],rdx
+  test rdx,rdx
+  je limits_raised
+  xor ecx,ecx
+raise_limit:
+  mov rax,[rdx+rcx*8+40h]
+  test rax,rax
+  je raise_next
+  mov r8d,[rax+48h]
+  mov [rsp+rcx*4+1E8h],r8d
+  cmp r8d,500
+  jge raise_next
+  mov dword ptr [rax+48h],500
+raise_next:
+  inc ecx
+  cmp ecx,3
+  jb raise_limit
+limits_raised:
   mov rax,[player_ptr]
   mov rcx,[rax]
   add rcx,468h
@@ -216,6 +246,21 @@ give_add:
   mov rax,[rcx]
   call qword ptr [rax+68h]
   mov [rsp+48h],rax
+  mov rdx,[rsp+1E0h]
+  test rdx,rdx
+  je limits_restored
+  xor ecx,ecx
+restore_limit:
+  mov rax,[rdx+rcx*8+40h]
+  test rax,rax
+  je restore_next
+  mov r8d,[rsp+rcx*4+1E8h]
+  mov [rax+48h],r8d
+restore_next:
+  inc ecx
+  cmp ecx,3
+  jb restore_limit
+limits_restored:
   lea rcx,[rsp+50h]
   call qword ptr [fn_desc_free]
   cmp qword ptr [rsp+48h],0
@@ -235,7 +280,7 @@ give_refused:
 give_finished:
   mov dword ptr [give_state],2 ; last, so the other fields are complete
 give_out:
-  add rsp,1E0h
+  add rsp,200h
 frame_done:
   mov eax,[rbx+10h]
   movaps xmm6,xmmword ptr [rsp+40h]

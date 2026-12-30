@@ -54,7 +54,19 @@ internal sealed unsafe partial class FakeGame
         Box = New(0x100);
         At<ulong>(Box) = Dll + Layout.ContainerType;
         At<ulong>(Player + Layout.Backpack) = Box;
+        // The lists of consumables, throwables and weapons, each with its limit. The last one is missing.
+        var main = New(0x60);
+        At<ulong>(Box + 0x58) = main;
+        for (var i = 0; i < 2; i++)
+        {
+            Limited[i] = New(0x70);
+            At<int>(Limited[i] + 0x48) = 36 + i;
+            At<ulong>(main + 0x40 + 8 * (ulong)i) = Limited[i];
+        }
     }
+
+    /// <summary>The lists of the backpack that have a limit.</summary>
+    public static readonly ulong[] Limited = new ulong[2];
 }
 
 /// <summary>Fails on anything but reading.</summary>
